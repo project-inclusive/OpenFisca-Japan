@@ -37,9 +37,11 @@ $ARGUMENTS
 2. `dashboard/src/state/questionState.ts` の context に初期値を追加
 3. `dashboard/src/state/questionState.ts` の states に state を追加（遷移先は「どの質問の後に配置するか」をユーザーに確認する）
 4. `dashboard/src/state/convert.ts` に新質問の回答を OpenFisca 変数へマッピングする処理を追加する（`収入`、`預貯金` 等を参照のこと）
-5. テストファイルを更新する
+5. テストファイルを更新する（順と理由は `/frontend-test` の「4. 質問を足すときのテスト」）
+   - `dashboard/src/state/questionState.test.ts` には行き先のテストだけを書く。`skipUntil` に新質問のステップを追加し、新質問の次の質問を確かめるテストを足し、遷移先が変わったテストを修正する。答えた値の保存と戻る動きは書かない（`questionState.model.test.ts` がすべての状態で確かめる）
+   - `dashboard/src/state/questionState.model.test.ts` の `reachable` の、新質問が出るモードの一覧に新質問を追加する
+   - `tools/test_report/viewpoints.yaml` の `bindings` のうち、`file: src/state/questionState.model.test.ts` でそのモードの `name` を持つ要素の `targets` に `question:<質問名>` を追加する（`reachable` と同じ一覧にする）
    - `dashboard/src/state/convert.test.ts` の `defaultContext()` に初期値を追加
-   - `dashboard/src/state/questionState.test.ts` の `skipUntil` 系ヘルパー関数すべてに新質問のステップを追加し、遷移先が変わったテストを修正する
    - `dashboard/src/state/progress.test.ts` の手動ステップシーケンスに新質問のステップを追加する
 
 > **注意:** `dashboard/src/components/forms/questions/` 以下の個別コンポーネントは旧システムのもので現在は使用されていない。
@@ -50,3 +52,5 @@ $ARGUMENTS
 ```bash
 cd dashboard && npx tsc --noEmit && npm run test
 ```
+
+あわせて、リポジトリのルートで `make test-report` を流し、`tmp/test-report/frontend.md` の未分類のテストが 0 件であることを確かめてください。
