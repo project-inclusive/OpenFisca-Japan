@@ -652,9 +652,12 @@ def test_outputs_are_byte_identical_whatever_the_collection_order(tmp_path):
 
 
 @pytest.mark.parametrize("file,name,expected", [
-    ("src/state/questionState.test.ts", "あなた: 年齢: 値が設定されている", ["state:conversion"]),
+    ("src/state/questionState.test.ts", "子ども: 年齢: 複数いる場合 → 次の子どもの年齢へ", ["state:conversion"]),
     ("src/state/questionState.test.ts", "あなた: 年齢: 次の質問が年収", ["transition:forward"]),
-    ("src/state/questionState.test.ts", "あなた: 年齢: next->backで元の質問に戻る", ["transition:back"]),
+    ("src/state/questionState.test.ts", "最初の質問に戻り別の見積もりモードを設定できる", ["transition:back"]),
+    # 答えた値の保存と戻る動きは道すじのテストが確かめるため、この型の名前はもう分類しない
+    ("src/state/questionState.test.ts", "あなた: 年齢: 値が設定されている", []),
+    ("src/state/questionState.test.ts", "あなた: 年齢: next->backで元の質問に戻る", []),
     ("src/state/questionState.test.ts", "新しい名前の型", []),
     ("src/state/convert.test.ts", "未回答のときは省略する", ["state:optional"]),
     ("src/state/convert.test.ts", "年収を換算する", ["state:conversion"]),
