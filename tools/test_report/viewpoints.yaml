@@ -430,6 +430,10 @@ bindings:
     targets:
       - mode:地震被災者支援制度見積もり
     name: 災害
+  - file: e2e/DisasterCalculation.spec.ts
+    targets:
+      - mode:地震被災者支援制度見積もり
+    name: 地震被災者支援
   - file: src/components/result/result.stories.tsx
     targets:
       - result:給付
@@ -448,6 +452,10 @@ bindings:
   - file: e2e/DetailedCalculation.spec.ts
     targets:
       - route:/calculate
+      - route:/result
+  - file: e2e/DisasterCalculation.spec.ts
+    targets:
+      - route:/calculate-disaster
       - route:/result
   - file: src/components/layout/uiCompatibility.browser.test.tsx
     targets:
@@ -846,7 +854,7 @@ classification_rules:
     name: 'renders calculated work programs|shows a reference and explanation without a desk'
     tags: [display:present, display:url]
   - file: src/components/result/applicable.browser.test.tsx
-    name: 'merges backend and frontend programs|replaces displayed programs|refreshes programs when only the frontend calculation changes'
+    name: 'merges backend and frontend programs|replaces displayed programs|uses the frontend household set before the backend result arrives'
     tags: [display:present, display:absent]
   - file: src/components/result/applicable.browser.test.tsx
     name: 'hides the section without applicable results'
@@ -902,7 +910,10 @@ test_descriptions:
     does_not_verify: 全回答経路、実API・制度計算。
   e2e/DetailedCalculation.spec.ts:
     verifies: 5設定でくわしい見積もりの決まった回答経路からモック結果の表示までを確認する。
-    does_not_verify: 全回答経路、災害モードの通し、実API・制度計算。
+    does_not_verify: 全回答経路、実API・制度計算。
+  e2e/DisasterCalculation.spec.ts:
+    verifies: 5設定で地震被災者支援見積もりの、同意と住宅被害ありの決まった回答経路から、送信した被害の項目とモック結果・モードの表示までを確認する。
+    does_not_verify: 全回答経路（家族・死亡した世帯員の質問）、災害の制度の金額表示、実API・制度計算。
   e2e/visual/screens.spec.ts:
     verifies: 通常のE2Eの設定から外し、playwright.visual.config.tsでだけ実行する（この表の件数は0）。固定したDocker環境のChromiumで、13画面をdesktopとmobileの2幅で撮り、保存した期待値と画像・ARIAスナップショットが一致することを確認する。
     does_not_verify: 5ブラウザー・端末設定、操作の結果、期待値そのものの正しさ（撮影時にレビューする）。
@@ -934,7 +945,7 @@ test_descriptions:
     verifies: 給付の金額の並びと単位、貸付の上限と区分、HIVの回答による拠点病院の表示、拠点病院の並びと重複の除去、注記つきの窓口と各リンクを確認する。
     does_not_verify: 実制度計算、すべての制度と窓口、自動a11y検査での合否。
   src/components/result/applicable.browser.test.tsx:
-    verifies: 困りごとから候補にした制度の表示と説明・窓口、バックエンドとフロントの制度の統合と重複・偽の値の除外、結果がないときの非表示、HIVの回答による窓口、結果の都道府県による窓口、新しい結果での入れ替えを確認する。フロントの結果だけが変わったときの入れ替えは既知の失敗（it.fails）として残す。
+    verifies: 困りごとから候補にした制度の表示と説明・窓口、バックエンドとフロントの制度の統合と重複・偽の値の除外、結果がないときの非表示、HIVの回答による窓口、結果の都道府県による窓口、新しい結果での入れ替え、フロントの結果がバックエンドの結果より先に入る順序で最新のフロントの制度だけが出ることを確認する。
     does_not_verify: 制度を受けられるかの判定、すべての制度と窓口、全端末。
 # 段階ごとの全体の受け持ち。
 responsibilities:
@@ -987,11 +998,12 @@ features:
   - name: 質問（3 つの見積もりモード）
     guarantees: >-
       かんたん・くわしく・地震被災者支援の 3 つのモードで、実際の状態機械につないだ質問画面が、未回答では進まず、次へ・前へで回答を復元し、世帯員ごとに入力欄を切り替えること、3 つのモードとも最後の質問のあとに結果へ移って世帯を保存することを保証する。
+      3 つのモードとも、同意から決まった回答経路で結果の表示までを、5 つのブラウザー・端末の設定の E2E で 1 本ずつ通している。
       進捗は決まった時点の値と下限だけを確かめている。
     risks: >-
       確かめているのは決まった回答経路だけであり、ほかの回答の組み合わせで質問が飛ぶ・行き止まる不具合は本番で起こりうる。
+      地震被災者支援のモードの E2E は家族のいない世帯だけを通し、家族と災害で亡くなった方についての質問は E2E で通していない。
       進捗が途中で戻る、最後に 1 にならない、といったことは確かめない。
-      地震被災者支援のモードは、同意から結果までを E2E で通していない。
     files:
       - src/state/questionState.test.ts
       - src/state/progress.test.ts
@@ -1000,6 +1012,7 @@ features:
       - { file: src/components/layout/uiCompatibility.browser.test.tsx, qualities: [compatibility, a11y] }
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
+      - { file: e2e/DisasterCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/visual/screens.spec.ts, qualities: [visual] }
   - name: 入力欄
     guarantees: >-
@@ -1016,6 +1029,7 @@ features:
       - { file: src/components/questions/template/questionTemplates.device.test.tsx, qualities: [compatibility] }
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
+      - { file: e2e/DisasterCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/visual/screens.spec.ts, qualities: [visual] }
   - name: 計算の依頼
     guarantees: >-
@@ -1031,12 +1045,13 @@ features:
       - src/components/result/result.stories.tsx
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
+      - { file: e2e/DisasterCalculation.spec.ts, qualities: [journey, compatibility] }
   - name: 結果（給付・貸付・窓口）
     guarantees: >-
       モックの応答に対して、給付・貸付・窓口の欄の有無、地域・URL・金額の幅・単位・HIV の回答による表示の分かれ方と、バックエンドとフロントエンドの制度の統合と重複の除外を保証する。
     risks: >-
       給付・貸付の金額と、制度を受けられるかの判定が正しいことは保証しない。応答は画面が読む形に合わせた手作りのデータであり、計算はバックエンドのテストに任せている。
-      すべての制度と窓口のデータも確かめない。既知の不具合として、フロントエンドの計算結果だけが変わったときに表示する制度が入れ替わらない（it.fails で残している）。
+      すべての制度と窓口のデータも確かめない。
     files:
       - src/components/result/applicable.browser.test.tsx
       - src/components/result/resultDetails.browser.test.tsx
@@ -1045,6 +1060,7 @@ features:
       - { file: src/components/layout/uiCompatibility.browser.test.tsx, qualities: [compatibility, a11y] }
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
+      - { file: e2e/DisasterCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/visual/screens.spec.ts, qualities: [visual] }
   - name: 共有
     guarantees: >-

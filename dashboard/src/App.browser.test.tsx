@@ -100,7 +100,7 @@ describe('top page and consent before entering a mode', () => {
     await toggleConsent(1);
     await checked(1, true);
     await startAt(mode.path);
-    // The simple/detailed consent-to-result journey is covered by E2E.
+    // Each mode's consent-to-result journey is covered by E2E.
   });
 
   it.each([0, 1])(
