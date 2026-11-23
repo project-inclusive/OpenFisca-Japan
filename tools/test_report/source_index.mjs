@@ -19,6 +19,12 @@ const properties = (node) =>
           .map((prop) => [prop.name.text, prop.initializer])
       )
     : {};
+// Template names keep `${…}` as written, because only the line is matched.
+function testName(node) {
+  if (node && ts.isStringLiteralLike(node)) return node.text;
+  if (node && ts.isTemplateExpression(node)) return node.getText().slice(1, -1);
+  return undefined;
+}
 function walk(file) {
   const text = fs.readFileSync(path.join(root, file), 'utf8');
   const source = ts.createSourceFile(
@@ -58,10 +64,12 @@ function walk(file) {
     if (isTest && ts.isCallExpression(node)) {
       const callee = node.expression.getText(source);
       const name = node.arguments[0];
+      const text = testName(name);
       if (
-        /^(test|it)(\.(each|skip|todo|only)(\([\s\S]*\))?)*$/.test(callee) &&
-        name &&
-        ts.isStringLiteralLike(name)
+        /^(test|it)(\.(each|skip|todo|only|fails)(\([\s\S]*\))?)*$/.test(
+          callee
+        ) &&
+        text !== undefined
       ) {
         tests.push({
           file,
@@ -71,7 +79,7 @@ function walk(file) {
             1,
           nameLine:
             source.getLineAndCharacterOfPosition(name.getStart()).line + 1,
-          name: name.text,
+          name: text,
           tags: strings(properties(node.arguments[1]).tags)
             .concat(
               strings(properties(node.arguments[1]).tag),

@@ -511,6 +511,33 @@ def test_source_extraction_does_not_execute_test_bodies(tmp_path):
     assert (declaration["line"], declaration["callLine"], declaration["nameLine"]) == (2, 2, 3)
 
 
+def test_source_extraction_reads_failing_and_template_named_tests(tmp_path):
+    """Tags on it.fails and on names with interpolated values are read by line."""
+    files = {
+        "src/App.tsx": "",
+        "src/state/questionDefinition.ts": "",
+        "src/hooks/calculate.ts": "",
+        "playwright.config.ts": "",
+        "src/flow.test.ts": "it.fails('known bug', {tags: ['display:present']}, () => {});\n"  # noqa: FS003
+        "for (const mode of modes) {\n  it(\n    `result in ${mode.name}`,\n    {tags: ['mode:switch']},\n    () => {});\n}\n",  # noqa: FS003
+        }
+    for directory in ("src/components/questions/template", "src/components/errors", "e2e"):
+        (tmp_path / directory).mkdir(parents=True, exist_ok=True)
+    for file, text in files.items():
+        path = tmp_path / file
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+    result = json.loads(subprocess.check_output(["node", "tools/test_report/source_index.mjs", str(tmp_path)], cwd=BASE, text=True))
+    rows = {row["name"]: row for row in result["tests"]}
+    assert rows["known bug"]["tags"] == ["display:present"]
+    template = rows["result in ${mode.name}"]  # noqa: FS003
+    assert template["tags"] == ["mode:switch"]
+    assert (template["line"], template["callLine"], template["nameLine"]) == (3, 3, 4)
+    runtime = {"file": "src/flow.test.ts", "name": "result in かんたん", "line": 4}
+    assert source_tags(runtime, result["tests"]) == ["mode:switch"]
+    assert source_tags({"file": "src/flow.test.ts", "name": "known bug", "line": 1}, result["tests"]) == ["display:present"]
+
+
 def test_current_target_inventory_and_definition_consistency():
     """The checked-in configuration must reference real targets and declarations."""
     config = yaml.safe_load((BASE / "tools/test_report/viewpoints.yaml").read_text())
@@ -519,7 +546,9 @@ def test_current_target_inventory_and_definition_consistency():
     check_definitions(config, source, BASE / "dashboard", targets)
     assert sum(row["group"] == "mode" for row in targets.values()) == 3
     assert sum(row["group"] == "device" for row in targets.values()) == 5
-    assert all(row["tags"] or classification_tags(row, config) for row in source["tests"])
+    # Name rules apply to expanded runtime names, so interpolated declarations are checked by make test-report.
+    assert all(row["tags"] or classification_tags(row, config) or "${" in row["name"]  # noqa: FS003
+               for row in source["tests"])
 
 
 def test_offline_cli_accepts_browser_instance_and_story_metadata(tmp_path):
