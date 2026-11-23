@@ -1,8 +1,12 @@
 import { afterAll, expect, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import { transitionKey } from '../tools/test_report/transition_key.mjs';
+import {
+  traceFingerprint,
+  traceRecordPath,
+  traceTestFiles,
+} from '../tools/test_report/trace_files.mjs';
 
 const observations = new Map();
 vi.mock('xstate', async (importOriginal) => {
@@ -26,23 +30,23 @@ vi.mock('xstate', async (importOriginal) => {
     },
   };
 });
+// Each test file runs in its own worker, so each recorded file writes its own record.
 afterAll(() => {
-  const file = expect.getState().testPath;
-  if (!file.endsWith('/state/questionState.test.ts')) return;
-  const directory = path.resolve('../tmp/test-report');
-  fs.mkdirSync(directory, { recursive: true });
-  const fingerprint = crypto.createHash('sha256');
-  for (const relative of [
-    'src/state/questionState.ts',
-    'src/state/questionDefinition.ts',
-    'src/state/questionState.test.ts',
-  ])
-    fingerprint.update(fs.readFileSync(relative));
+  // vitest runs from the dashboard directory.
+  const dashboard = path.resolve();
+  const file = path
+    .relative(dashboard, expect.getState().testPath)
+    .split(path.sep)
+    .join('/');
+  if (!traceTestFiles.includes(file)) return;
+  const record = traceRecordPath(dashboard, file);
+  fs.mkdirSync(path.dirname(record), { recursive: true });
   fs.writeFileSync(
-    path.join(directory, 'transitions.trace.json'),
+    record,
     JSON.stringify(
       {
-        fingerprint: fingerprint.digest('hex'),
+        file,
+        fingerprint: traceFingerprint(dashboard),
         tests: Object.fromEntries(
           [...observations].map(([key, names]) => [key, [...names].sort()])
         ),

@@ -348,11 +348,12 @@ def test_csv_files_match_markdown_summary(config, tmp_path):
                 "ui": {"total": metrics(60), "src/weak.ts": metrics(30), "src/zero.ts": metrics(0), "src/main.tsx": metrics(0),  # noqa: FS003
                        "src/ui.ts": metrics(90)}}  # noqa: FS003
     config["exclusions"].append({"target": "file:src/main.tsx", "cells": ["*"], "reason": "起動の入口"})  # noqa: FS003
-    machine = {"fingerprint": "v", "probes": 4, "sampled": 2, "representatives": {"年齢": [{"type": "Age"}]}, "transitions": [
+    machine = {"fingerprint": "v", "probes": 4, "sampled": 2, "representatives": {"年齢": [{"type": "Age"}]},
+               "trace_files": ["a.test.ts"], "transitions": [
         {"id": "年齢 / next / 0", "source": "年齢", "event": "next", "target": "年収", "guarded": True},
         {"id": "年齢 / next / 1", "source": "年齢", "event": "next", "target": "結果", "guarded": False},
         {"id": "年収 / always / 0", "source": "年収", "event": "always", "target": "結果", "guarded": False}]}
-    trace = {"fingerprint": "v", "tests": {"年齢 / next / 0": ["a > 次へ", "b > 次へ"]}}
+    trace = [{"file": "a.test.ts", "fingerprint": "v", "tests": {"年齢 / next / 0": ["a > 次へ", "b > 次へ"]}}]
     matrix, unclassified = build_matrix(tests, targets, config)
     for observed in (trace, None):
         text = render(config, tests, targets, matrix, unclassified, {"unit": None}, coverage, {}, 80, None, machine, observed)
@@ -374,8 +375,8 @@ def test_csv_files_match_markdown_summary(config, tmp_path):
     text = render(config, tests, targets, matrix, unclassified, {"unit": None}, coverage, {}, 80, None, machine, trace)
     assert "| 3 | 1 | 2 | 0 |" in text and "| 状態機械の遷移 | 通過 1 / 3（未通過 2・判定不能 0） |" in text
     assert "3 の遷移のうち 1 を通った。未通過の 2 は `transitions.csv` で確かめられる。" in text
-    rows = transition_rows(machine, dict(trace, tests={"年齢 / next / 0": ["b > 次へ", "a > 次へ"]}))
-    assert rows[0] == ["年齢 / next / 0", "年齢", "next", "0", "年収", "あり", "通過", "a > 次へ\nb > 次へ"], \
+    rows = transition_rows(machine, [dict(trace[0], tests={"年齢 / next / 0": ["b > 次へ", "a > 次へ"]})])
+    assert rows[0] == ["年齢 / next / 0", "年齢", "next", "0", "年収", "あり", "通過", "a.test.ts > a > 次へ\na.test.ts > b > 次へ"], \
         "the passing tests are sorted whatever order the run recorded them in"
     assert rows[2][1:4] == ["年収", "always", "0"]
     assert "- 判定したファイル（両方の段階にあり対象外でない）: 2" in text
@@ -714,19 +715,78 @@ def test_coverage_combines_stages_and_omits_exclusions_and_unknown_metrics(confi
 
 def test_transition_evidence_requires_matching_fingerprint():
     """Stale execution must never count as covered; distinct guarded alternatives survive."""
-    machine = {"fingerprint": "current", "probes": 3, "sampled": 2, "representatives": {}, "transitions": [
+    machine = {"fingerprint": "current", "probes": 3, "sampled": 2, "representatives": {},
+               "trace_files": ["a.test.ts", "b.test.ts"], "transitions": [
         {"id": "age / next / 0", "target": "income", "guarded": True},
         {"id": "age / next / 1", "target": "result", "guarded": False}]}
-    trace = {"fingerprint": "old", "tests": {"age / next / 0": ["forward test"]}}
+    trace = [{"file": "a.test.ts", "fingerprint": "current", "tests": {"age / next / 0": ["forward test"]}},
+             {"file": "b.test.ts", "fingerprint": "old", "tests": {}}]
     stale = "\n".join(transition_lines(machine, trace))
-    assert "| 2 | 0 | 0 | 2 |" in stale and "版が違うため、どれを通ったかは分からない。記録の取り直し方は注記 6。" in stale
+    assert "| 2 | 0 | 0 | 2 |" in stale and "版が違うため、どれを通ったかは分からない。記録の取り直し方は注記 6。" in stale, \
+        "one stale recorded file makes the whole evidence stale"
     assert "通過の記録がないため" in "\n".join(transition_lines(machine, None))
     assert [row[6] for row in transition_rows(machine, trace)] == ["判定不能", "判定不能"]
-    trace["fingerprint"] = "current"
+    trace[1]["fingerprint"] = "current"
     text = "\n".join(transition_lines(machine, trace))
     assert "| 2 | 1 | 1 | 0 |" in text and "transitions.csv" in text
     rows = transition_rows(machine, trace)
-    assert [(row[6], row[7]) for row in rows] == [("通過", "forward test"), ("未通過", "")]
+    assert [(row[6], row[7]) for row in rows] == [("通過", "a.test.ts > forward test"), ("未通過", "")]
+
+
+def test_transitions_name_the_test_file_and_keep_same_names_apart():
+    """The same test name in two recorded files gives two passing tests, each with its file."""
+    machine = {"fingerprint": "v", "probes": 1, "sampled": 1, "representatives": {},
+               "trace_files": ["a.test.ts", "b.test.ts"], "transitions": [{"id": "age / next / 0", "target": "income", "guarded": False}]}
+    trace = [{"file": file, "fingerprint": "v", "tests": {"age / next / 0": ["次へ"]}} for file in ("b.test.ts", "a.test.ts")]
+    trace.append({"file": "dropped.test.ts", "fingerprint": "v", "tests": {"age / next / 0": ["次へ"]}})
+    assert transition_rows(machine, trace)[0][6:] == ["通過", "a.test.ts > 次へ\nb.test.ts > 次へ"], \
+        "a record of a file that is no longer recorded is not evidence"
+
+
+def test_partial_trace_is_undecidable_and_names_the_missing_files():
+    """Running only some recorded files never passes for the whole evidence."""
+    machine = {"fingerprint": "v", "probes": 1, "sampled": 1, "representatives": {},
+               "trace_files": ["a.test.ts", "b.test.ts", "c.test.ts"], "transitions": [{"id": "age / next / 0", "target": "income", "guarded": False}]}
+    trace = [{"file": "b.test.ts", "fingerprint": "v", "tests": {"age / next / 0": ["次へ"]}}]
+    text = "\n".join(transition_lines(machine, trace))
+    assert "| 1 | 0 | 0 | 1 |" in text
+    assert "記録の対象のテストのうち `a.test.ts`・`c.test.ts` の通過の記録がないため、どれを通ったかは分からない。" in text
+    assert [row[6] for row in transition_rows(machine, trace)] == ["判定不能"]
+
+
+def trace_module(script, *args):
+    """Run a snippet against tools/test_report/trace_files.mjs and return its standard output."""
+    code = "import * as trace from './tools/test_report/trace_files.mjs';\n" + script
+    return subprocess.check_output(["node", "--input-type=module", "-e", code, *map(str, args)], cwd=BASE, text=True)
+
+
+def test_recorded_files_are_every_unit_test_that_drives_the_machine():
+    """A unit test that sends events to the machine is recorded; the reader and the recorder use the same list."""
+    files = json.loads(trace_module("console.log(JSON.stringify(trace.traceTestFiles));"))
+    dashboard = BASE / "dashboard"
+    driving = sorted(str(path.relative_to(dashboard)) for path in (dashboard / "src").rglob("*.test.ts*")
+                     if ".browser." not in path.name and "createActor(questionStateMachine" in path.read_text(encoding="utf-8"))
+    assert files == driving
+    graph = json.loads(subprocess.check_output(["node", "tools/test_report/machine_graph.cjs"], cwd=BASE, text=True))
+    assert graph["trace_files"] == files
+    assert graph["fingerprint"] == trace_module("console.log(trace.traceFingerprint(process.argv[1]));", dashboard).strip()
+    for source in ("dashboard/testReportTrace.mjs", "tools/test_report/machine_graph.cjs"):
+        text = (BASE / source).read_text(encoding="utf-8")
+        assert "trace_files.mjs" in text and "createHash" not in text, source
+
+
+def test_changing_any_recorded_test_file_changes_the_fingerprint(tmp_path):
+    """Every recorded test file, the model and the definitions are in the version stamp."""
+    files = json.loads(trace_module("console.log(JSON.stringify(trace.traceTestFiles));"))
+    for file in ["src/state/questionState.ts", "src/state/questionDefinition.ts", *files]:
+        (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / file).write_text(file, encoding="utf-8")
+    stamp = "console.log(trace.traceFingerprint(process.argv[1]));"
+    seen = {trace_module(stamp, tmp_path)}
+    for file in ["src/state/questionState.ts", "src/state/questionDefinition.ts", *files]:
+        (tmp_path / file).write_text(file + " changed", encoding="utf-8")
+        seen.add(trace_module(stamp, tmp_path))
+    assert len(seen) == 2 + len(files) + 1
 
 
 def test_error_width_cases_and_rerender_have_matrix_bindings():

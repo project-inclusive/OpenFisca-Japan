@@ -95,7 +95,7 @@ CSV の行は、次の決まった順に並べる。一覧を取り直すとテ�
 | --- | --- |
 | `tests.csv` | 段階（`stages` の定義の順）・ファイル・行（数の順。行のないテストは最後）・テスト名・project。これが同じテストは残りの列の値の順 |
 | `cases.csv` | 対象の ID の順。同じ対象の中は期待する条件の定義の順。`確かめたテスト` の中も `tests.csv` と同じ順 |
-| `transitions.csv` | 状態機械の宣言の順（`machine_graph.cjs` の出力の順。同じ版のモデルからは同じ順になる）。`通過したテスト` の中は名前の順 |
+| `transitions.csv` | 状態機械の宣言の順（`machine_graph.cjs` の出力の順。同じ版のモデルからは同じ順になる）。`通過したテスト` の中は `ファイル > テストの名前` の順 |
 | `representatives.csv` | 質問の名前の順 |
 | `coverage.csv` | 段階（`unit`・`ui`）の順、同じ段階の中はファイルの順 |
 | `targets.csv` | 対象の ID の順 |
@@ -148,8 +148,8 @@ Markdown の「未分類のテスト」の一覧も `tests.csv` と同じ順に�
 | 分岐 | 同じ状態と event の選択肢のうちの番号（0 から） |
 | 到着先 | 到着の状態。複数のときは `, ` で区切る |
 | ガード | `あり`・`なし` |
-| 通過 | `通過`・`未通過`・`判定不能`（実行記録がない、または版が不一致） |
-| 通過したテスト | 実行記録でこの遷移を通したテスト。改行で区切る |
+| 通過 | `通過`・`未通過`・`判定不能`（実行記録がない、記録の対象のファイルの一部にしか記録がない、または版が不一致） |
+| 通過したテスト | 実行記録でこの遷移を通したテスト。`ファイル > テストの名前`（ファイルは `dashboard/` からのパス）を改行で区切る |
 
 ### `representatives.csv`（代表回答を決めた質問 1 つを 1 行）
 
@@ -384,6 +384,16 @@ python -m pytest tools/test_report
 
 `getAdjacencyMap` は3モード×4続柄×6回答プロファイルについて各質問の1段の隣接を探索する。プロファイルは代表値を順に循環させ、世帯員には2人分を用意し、`back` 用にモードへの合成履歴を置く。完全なcontextと履歴を状態の識別に含め、ガードに影響する値をまとめない。代表回答の保存・next・reset・履歴があるときのbackを試す。探索数は代表値の動作確認であり、合成contextの到達可能性、全回答の組合せ、すべての人数や履歴を網羅したとは扱わない。
 
-通過は名前から推測せず、既存の質問状態テストを実行した際の `@xstate.microstep` で選ばれた遷移を記録する。ガードの同じ到着先も分岐番号で区別する。補助の設定 `trace.config.mjs` は通常の設定に記録用のセットアップ（`dashboard/testReportTrace.mjs`）を足すだけなので、アプリのテスト・通常の設定・件数は変えない。採取は「実行結果と網羅率の追加」の手順の unit の行で行う（`viewpoints.yaml` の unit の `run` と、記録がないときに Markdown に出すコマンドも同じ）。
+通過は名前から推測せず、記録の対象のテストを実行した際の `@xstate.microstep` で選ばれた遷移を記録する。ガードの同じ到着先も分岐番号で区別する。補助の設定 `trace.config.mjs` は通常の設定に記録用のセットアップ（`dashboard/testReportTrace.mjs`）を足すだけなので、アプリのテスト・通常の設定・件数は変えない。採取は「実行結果と網羅率の追加」の手順の unit の行で行う（`viewpoints.yaml` の unit の `run` と、記録がないときに Markdown に出すコマンドも同じ）。
 
-記録は `tmp/test-report/transitions.trace.json` に保存する（`--input-dir` を変える場合は同じディレクトリへコピーする）。モデル・質問定義・質問状態テストのSHA-256が一致するときだけ採用し、不一致や未採取は「判定不能」とする。記録にない遷移は `transitions.csv` の `通過` を「未通過」にし、Markdown にはそれぞれの数を出す。これは経路準備の `skipUntil` も含む実行の通過であり、各遷移への専用assertionや成功の保証ではない。実行結果の成否と採取した版も併せて確認する。
+記録の対象は、`createActor(questionStateMachine` で状態機械に event を送る unit のテストのファイルで、正本は `trace_files.mjs` の `traceTestFiles`（今は `src/state/progress.test.ts`・`src/state/questionState.model.test.ts`・`src/state/questionState.test.ts`）。ほかのファイルの記録は書き出さない。対象を足したら `traceTestFiles` に書く。pytest は、`createActor(questionStateMachine` を含む unit のテストのファイルと `traceTestFiles` が同じであることを確かめる。
+
+テストのファイルごとに別の worker で流れ、記録はファイルの間で共有されないため、ファイルごとに `tmp/test-report/transitions.trace/` の下の 1 つの JSON（`file`・`fingerprint`・`tests`）に書き出し、レポートで合わせる（`--input-dir` を変える場合は、このディレクトリごと同じディレクトリへコピーする）。`通過したテスト` は `ファイル > テストの名前` で示すので、2 つのファイルに同じ名前のテストがあっても分かれる。照合の SHA-256 は、モデル・質問定義・記録の対象のテストのファイルのすべてから `trace_files.mjs` の `traceFingerprint` で作り、`testReportTrace.mjs` と `machine_graph.cjs` は同じ関数を使う。どれかのファイルを変えると、古い記録は採用されない。
+
+次のどれかのときは、すべての遷移を「判定不能」とし、Markdown の結論の文にその理由を書く。
+
+- 記録がない。
+- 記録の対象のファイルのどれかの記録が、今の版と一致しない。
+- 記録の対象のファイルの一部にしか記録がない。`trace.config.mjs` は流すたびに `transitions.trace/` を消してから記録するため、一部のファイルだけを流す（例: `npx vitest run --config ../tools/test_report/trace.config.mjs src/state/questionState.model.test.ts`）と、ほかのファイルの記録がなくなる。足りない記録を黙って採用しないためで、結論の文に記録がないファイルを出す。
+
+`-t` などでファイルの中のテストを絞って流したときの足りなさは見分けられないため、記録はファイルを絞らず unit をすべて流して採る。記録にない遷移は `transitions.csv` の `通過` を「未通過」にし、Markdown にはそれぞれの数を出す。これは経路準備の `skipUntil` も含む実行の通過であり、各遷移への専用assertionや成功の保証ではない。実行結果の成否と採取した版も併せて確認する。
