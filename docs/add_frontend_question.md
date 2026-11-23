@@ -296,4 +296,8 @@ export const NewMultipleSelectionQuestion = () => {
 - [ ] `questionState.ts` の `states` に state を追加した
 - [ ] 直前の質問の `nextQuestionKey` または `nextConditions` を新しい質問に向けた
 - [ ] コンポーネントファイルを作成した
+- [ ] `dashboard/src/state/questionState.test.ts` に新しい質問の行き先のテストを足し、`skipUntil` にステップを足した（答えた値の保存と戻る動きは書かない）
+- [ ] `dashboard/src/state/questionState.model.test.ts` の、そのモードの `reachable` に新しい質問を足した
+- [ ] `tools/test_report/viewpoints.yaml` の、道すじのテストのそのモードの `bindings` の `targets` に `question:<質問名>` を足した
+- [ ] リポジトリのルートで `make test-report` を流し、未分類のテストと説明のないファイルが 0 件であることを確かめた
 - [ ] `npm run test` および `npm run typecheck` が通ることを確認した

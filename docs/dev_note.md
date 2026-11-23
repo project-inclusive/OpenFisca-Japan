@@ -323,6 +323,8 @@ python -m pytest tools/test_report
 
 書き方の詳細は `tools/test_report/README.md` の「タグと分類の正本」「対象と期待する条件の編集」「`viewpoints.yaml` の構成」の節にある。
 
+テストの種類の選び方からタグ、この表の直し、質問を足すときのテスト、書いたあとの検査までの順は、skill の [`frontend-test`](../.agents/skills/frontend-test/SKILL.md)（`/frontend-test`）にまとめている。
+
 #### テストの網羅率
 
 `dashboard` で既存のテストスクリプトに `--coverage` を渡す。通常のテスト実行では網羅率を計測しない。

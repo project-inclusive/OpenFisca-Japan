@@ -258,3 +258,4 @@ python tools/test_report/report.py --write-test-note
 ## 流し方
 
 テストの流し方、ブラウザーの準備、網羅率と見た目の比較の手順は、[開発ドキュメントの「フロントエンド」](./dev_note.md#フロントエンド) にある。
+テストを足すときの手順（確かめたいことごとのテストの種類、観点のタグ、`viewpoints.yaml` の直し、質問を足すときのテスト、書いたあとの検査）は、skill の [`frontend-test`](../.agents/skills/frontend-test/SKILL.md)（`/frontend-test`）にある。
