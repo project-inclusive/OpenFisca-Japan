@@ -575,6 +575,39 @@ bindings:
     name: not-found for an unknown URL
     targets:
       - error:NotFoundError
+  - file: src/appFlow.browser.test.tsx
+    name: result
+    targets:
+      - file:src/App.tsx
+      - route:/result
+  - file: src/appFlow.browser.test.tsx
+    name: shows the calculated result in
+    targets:
+      - file:src/components/top/topPage.tsx
+      - file:src/components/TermsModal.tsx
+  - file: src/appFlow.browser.test.tsx
+    name: result in かんたん見積もり|going back|home button
+    targets:
+      - mode:かんたん見積もり
+      - route:/calculate-simple
+  - file: src/appFlow.browser.test.tsx
+    name: result in くわしく見積もり
+    targets:
+      - mode:くわしく見積もり
+      - route:/calculate
+  - file: src/appFlow.browser.test.tsx
+    name: result in 地震被災者支援制度見積もり
+    targets:
+      - mode:地震被災者支援制度見積もり
+      - route:/calculate-disaster
+  - file: src/appFlow.browser.test.tsx
+    name: in the middle of the questions
+    targets:
+      - file:src/components/questions/question.tsx
+  - file: src/appFlow.browser.test.tsx
+    name: copied result link
+    targets:
+      - file:src/components/result/result.tsx
   - file: src/components/result/resultShare.browser.test.tsx
     targets:
       - file:src/components/result/result.tsx
@@ -932,6 +965,9 @@ test_descriptions:
   src/App.browser.test.tsx:
     verifies: Appのルート表で、2つの同意の確認と取り消し・閉じたときの解除、トップの説明とフッターのリンク、3モードの画面を直接開いて始めること、プライバシーポリシー・保存した結果のURL・応答エラー・存在しないURLの表示と戻り先を確認する。
     does_not_verify: 同意から結果までの通し（E2E）、実API、全端末。
+  src/appFlow.browser.test.tsx:
+    verifies: 状態に初期値を入れずにAppを描画し、計算のAPIの応答だけを差し替えて、画面の操作だけで、3モードで同意から答えて結果に期待する制度とモードが出ること、途中の前へで住所と金額の答えが戻りその答えで送ること、結果のリンクをコピーして新しい描画で開くと同じ結果とモードが出て同意が残らないことを確認する。結果から戻って答え直すこと（ブラウザーの戻る、ホームからの見積もり直し）は、今のアプリでは結果へ戻されるため、正しい期待値のit.failsで記録する。
+    does_not_verify: 制度の計算と金額の正しさ、家族のいる回答経路（かんたん見積もりの子ども1人を除く）、はい・いいえの選択の復元、実API、全端末。
   src/components/result/resultShare.browser.test.tsx:
     verifies: モック応答で、短縮・旧形式の共有リンクを3モードで開いた送信内容とQRのURL、壊れたリンクのエラーと戻り先、リンクのコピー、コピーの拒否と環境情報のコピーの再試行、画像保存と読み込み中の表示を確認する。
     does_not_verify: QRの画像そのもの、画像の中身、実際のクリップボードと実API。
@@ -999,16 +1035,19 @@ features:
     guarantees: >-
       かんたん・くわしく・地震被災者支援の 3 つのモードで、実際の状態機械につないだ質問画面が、未回答では進まず、次へ・前へで回答を復元し、世帯員ごとに入力欄を切り替えること、3 つのモードとも最後の質問のあとに結果へ移って世帯を保存することを保証する。
       3 つのモードとも、同意から決まった回答経路で結果の表示までを、5 つのブラウザー・端末の設定の E2E で 1 本ずつ通している。
+      同じ通しと途中で戻ったときの回答の復元は、状態に触れず画面の操作だけで進める Browser Mode のテストでも確かめている。
       進捗は決まった時点の値と下限だけを確かめている。
     risks: >-
       確かめているのは決まった回答経路だけであり、ほかの回答の組み合わせで質問が飛ぶ・行き止まる不具合は本番で起こりうる。
       地震被災者支援のモードの E2E は家族のいない世帯だけを通し、家族と災害で亡くなった方についての質問は E2E で通していない。
+      結果の画面から戻って答え直すこと（ブラウザーの戻る、ホームからの見積もり直し）は、今のアプリでは結果へ戻されてしまい、it.fails で記録しているだけである。
       進捗が途中で戻る、最後に 1 にならない、といったことは確かめない。
     files:
       - src/state/questionState.test.ts
       - src/state/progress.test.ts
       - src/components/questions/question.browser.test.tsx
       - src/App.browser.test.tsx
+      - src/appFlow.browser.test.tsx
       - { file: src/components/layout/uiCompatibility.browser.test.tsx, qualities: [compatibility, a11y] }
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
@@ -1065,6 +1104,7 @@ features:
   - name: 共有
     guarantees: >-
       共有データの主な項目の往復と短縮・旧形式のリンクの読み込み、3 つのモードの共有リンクを開いたときの送信内容、壊れたリンクのエラーと戻り先、リンクのコピーと失敗時の再試行、画像の保存の操作を保証する。
+      答えて出した結果のリンクを、新しい描画で開くと同じ結果とモードが出ることも確かめている。
     risks: >-
       共有データのすべての項目が往復で一致することは確かめない。
       QR と保存した画像の中身、実際のクリップボードと端末ごとの権限での動きは確かめない。
@@ -1073,6 +1113,7 @@ features:
       - src/components/result/resultShare.browser.test.tsx
       - { file: src/components/result/resultShare.stories.tsx, qualities: [behavior, a11y] }
       - src/App.browser.test.tsx
+      - src/appFlow.browser.test.tsx
   - name: エラーの画面
     guarantees: >-
       汎用・存在しない URL・応答エラーの 3 つの画面の表示と、モードごとの戻り先、キー操作を保証する。
