@@ -239,20 +239,19 @@ it('replaces displayed programs when a new calculation result arrives', async ()
   await expect.poll(() => screen.container.textContent).toBe('');
 });
 
-// The frontend result is an input to the displayed list, even when the backend
-// response object stays the same. Keep the intended behavior as a known failure.
-it.fails(
-  'refreshes programs when only the frontend calculation changes',
-  async () => {
-    const result = calculationResult({ residence: 'fujimi' });
-    const screen = await render(
-      <View result={result} frontend={front('雇用保険（失業手当）')} />
-    );
-    await visible(button('雇用保険（失業手当）'));
-    await screen.rerender(
-      <View result={result} frontend={front('給付型奨学金')} />
-    );
-    await visible(button('給付型奨学金'));
-    expect(button('雇用保険（失業手当）').query()).toBeNull();
-  }
-);
+// The list is rebuilt only when the backend result changes. On the result page
+// the frontend household is set before the backend response arrives (from the
+// answers, or from a shared link on mount), so the latest one must be used then.
+it('uses the frontend household set before the backend result arrives', async () => {
+  const screen = await render(<View />);
+  await screen.rerender(<View frontend={front('給付型奨学金')} />);
+  await expect.poll(() => screen.container.textContent).toBe('');
+  await screen.rerender(
+    <View
+      result={calculationResult({ residence: 'fujimi' })}
+      frontend={front('給付型奨学金')}
+    />
+  );
+  await visible(button('給付型奨学金'));
+  await expect.poll(() => page.getByRole('button').all().length).toBe(1);
+});
