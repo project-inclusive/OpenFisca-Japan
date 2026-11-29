@@ -53,14 +53,19 @@ def to_repo_relative(path):
         return None
     text = str(path)
     try:
-        return str(Path(text).resolve().relative_to(REPO_ROOT))
+        relative = Path(text).resolve().relative_to(REPO_ROOT).as_posix()
     except ValueError:
-        # インストール済みパッケージ側のパス等、リポジトリ外を指す場合は
-        # openfisca_japan 以下だけを残す
-        marker = "openfisca_japan"
-        if marker in text:
-            return text[text.index(marker):]
-        return text.lstrip("/")
+        relative = None
+    if relative is not None and relative.startswith("openfisca_japan/"):
+        return relative
+    # インストール済みパッケージ側のパスは openfisca_japan 以下だけを残す。
+    # site-packages がリポジトリ外にある場合だけでなく、uv の仮想環境のように
+    # リポジトリ内（.venv/lib/python3.x/site-packages/...）にある場合も含む
+    marker = "openfisca_japan/"
+    text = Path(text).as_posix()
+    if marker in text:
+        return text[text.rindex(marker):]
+    return relative if relative is not None else text.lstrip("/")
 
 
 def split_category(relative_path, root_dir):
