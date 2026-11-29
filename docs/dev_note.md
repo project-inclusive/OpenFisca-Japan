@@ -262,6 +262,9 @@ uv run --with graphviz python tools/dependency_graph/dependency.py
 # Ubuntuの場合（Python の graphviz パッケージは上記の `uv run --with graphviz` で入る）
 sudo apt install graphviz
 sudo apt install xdg-utils
+
+# macOSの場合
+brew install graphviz
 ```
 
 ### フロントエンド

@@ -103,7 +103,8 @@ if __name__ == "__main__":
     root_dir = COUNTRY_DIR
 
     filenames = glob.glob(f"{root_dir}/**/*.py", recursive=True)
-    module_paths = [filename.replace(".py", "").replace("/", ".") for filename in filenames]
+    # openfisca_japanの親ディレクトリからの相対パスをmodule名に変換（例: openfisca_japan.variables.所得税）
+    module_paths = [os.path.splitext(os.path.relpath(filename, os.path.dirname(root_dir)))[0].replace(os.sep, ".") for filename in filenames]
     # 動的にファイルをimport
     for path in module_paths:
         module = importlib.import_module(path)
