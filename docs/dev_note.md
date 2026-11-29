@@ -65,6 +65,25 @@
       http://localhost:30000/ をブラウザに打ち込むとフォームが表示されます。
 
 ### Dockerを使わない環境構築方法（参考）
+#### uv を使ってローカルで動かす方法
+バックエンドの Python パッケージは [uv](https://docs.astral.sh/uv/) で管理している
+（依存は `pyproject.toml`、固定したバージョンは `uv.lock`、Python のバージョンは `.python-version`）。
+
+1. [uv をインストール](https://docs.astral.sh/uv/getting-started/installation/)する
+1. リポジトリのルートで依存をインストールする（`.python-version` の Python が無ければ uv が自動で入れる）
+    ```bash
+    make install  # = uv sync --locked（リポジトリ直下の .venv に editable install）
+    ```
+1. `make` のターゲット（`make test` / `make serve-local` など）はそのまま使える。
+   それ以外のコマンドは `uv run` を前に付けて実行する（または `source .venv/bin/activate` してから実行する）
+    ```bash
+    uv run openfisca test --country-package openfisca_japan openfisca_japan/tests/<テストファイル>
+    ```
+- Docker（`docker compose`）と Dev Container の中では仮想環境（`/opt/venv`）が `PATH` に入っているため、
+  `uv run` を付けずにそのまま実行できる
+- 依存を追加・変更する場合は `uv add <パッケージ>`（開発用は `uv add --dev <パッケージ>`）を使い、
+  更新された `pyproject.toml` と `uv.lock` を両方コミットする（CI の `uv lock --check` で確認している）
+
 #### GitHub Codespaceを使用する方法
 Dockerを自分のPCにインストールする必要はありませんが、操作性はやや悪いです。
 
@@ -157,15 +176,12 @@ make serve-dev
 #### 内部計算方法の修正
 - openfisca_japan/variables/~.py等の計算方法を規定するファイルを修正する
 - そのまま上述のテストを行えば修正が反映される
-  - バックエンドは editable install（`make install` = `pip install -e .`）されているため、
+  - バックエンドは editable install（`make install` = `uv sync --locked`）されているため、
     ソースの修正がそのままテスト・APIサーバーに反映される
-  - `make build`（wheel を作って `--force-reinstall`）を実行すると editable install が
+  - `make build`（wheel を作って仮想環境に入れ直す）を実行すると editable install が
     **ビルド時点のコードのコピーで上書きされ**、以降ソースを修正しても反映されなくなるので注意
     （`make build` は配布物と同じ wheel をテストするための CI 向けターゲット）
-  - 誤って実行してしまった場合の戻し方は
-    [Dev Container 開発環境](./devcontainer_note.md#バックエンドのホットリロードeditable-install)を参照。
-    特に `sudo` なしで `make build` すると pip が `~/.local` 側へインストールし、
-    そちらが優先されるため `make install` だけでは直らない
+  - 誤って実行してしまった場合は `make install` を実行すれば editable install に戻る
 - 通常は標準出力は表示されませんが、例外を発生させると標準出力が表示されデバッグが容易になります
 - フロントエンドの制約上、見積もり結果に表示する制度のVariableは **`entity = 世帯` にする必要がある**
   - 個人に依存する条件は世帯員単位で計算し、最終的な制度の金額のみ世帯単位で集計すると実装しやすいです
@@ -234,7 +250,7 @@ bash generate.sh
 #### Variableの依存関係を確認する方法
 
 ```bash
-python tools/dependency_graph/dependency.py
+uv run --with graphviz python tools/dependency_graph/dependency.py
 ```
 
 - 上記コマンドで `tools/dependency_graph/dependency_graph.png` にopenfisca_japan全体のVariableの依存関係図が作成される
@@ -243,9 +259,8 @@ python tools/dependency_graph/dependency.py
 - 実行には事前に [Graphviz](https://graphviz.org/) のインストールが必要
 
 ```bash
-# Ubuntuの場合
+# Ubuntuの場合（Python の graphviz パッケージは上記の `uv run --with graphviz` で入る）
 sudo apt install graphviz
-python -m pip install graphviz
 sudo apt install xdg-utils
 ```
 
@@ -502,8 +517,8 @@ done
 - 以下の内容を `develop` ブランチへマージ
   - `docs/change_log.md` の更新
   - バックエンド `OpenFisca-Japan` パッケージのバージョン表記の更新
-    - `requirements.txt`
-    - `setup.py`
+    - `pyproject.toml` の `version`
+    - `uv.lock`（`pyproject.toml` を変更後に `uv lock` を実行して更新する）
   - (必要であれば) `README.md` の概要に対応制度追加
 - [開発版のページ](https://develop.openfisca-japan.pages.dev/)で見積もり結果が正常に表示されることを確認
 - developブランチからmainブランチへのPR作成、マージ。それによりGithub Actionsにより自動でPyPIにパッケージがアップロードされる。
@@ -591,10 +606,8 @@ Powershell を起動し以下のコマンドを入力して下さい。
 
 - インストールされているPythonのバージョンが、OpenFiscaで使用しているものと異なる
 Dockerコンテナは正常動作するのにエディタ上構文エラーが表示される場合、ローカルにインストールしているPythonがOpenFiscaが要求するバージョンと異なる可能性があります。
-`Dockerfile` に記載されているバージョンのPythonをインストールしてください。
-`pyenv` を使うと、複数バージョンのPythonをコマンドで切り替えることが可能です
-
-https://github.com/pyenv/pyenv
+`make install`（`uv sync`）で作られる `.venv` には `.python-version` に記載されているバージョンの Python が使われるため、
+エディタの Python インタープリターに `.venv/bin/python` を選択してください。
 
 - `make build` 時に `ERROR: Failed building wheel for numpy` というエラーで失敗する
 古いバージョンのPython、OpenFiscaでビルドした生成物が残っていてエラーが発生している可能性があります。以下を試してみてください。

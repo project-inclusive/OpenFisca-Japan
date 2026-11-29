@@ -8,29 +8,23 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.12.0" # Dockerfile の uv イメージのバージョンと合わせる
+          enable-cache: true
       - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: 3.11.18 # Patch version must be specified to avoid any cache confusion, since the cache key depends on the full Python version. Any potentiel difference in patches between jobs will lead to a cache not found error.
-      - name: Install specific pip version # ビルドが失敗したため一時的にpipのバージョンを固定（再び動作するバージョンがリリースされたら最新版に戻す）
-        run: pip install --upgrade pip==25.0.1
-      - name: Cache build
-        id: restore-build
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.pythonLocation }}
-          key: build-${{ env.pythonLocation }}-${{ hashFiles('setup.py') }}-${{ github.sha }} # Cache the entire build Python environment
-          restore-keys: |
-            build-${{ env.pythonLocation }}-${{ hashFiles('setup.py') }}
-            build-${{ env.pythonLocation }}-
+        run: uv python install # .python-version のバージョンを使う
+      # pyproject.toml を変更したのに uv.lock を更新し忘れていないかを確認する
+      - name: Check lock file is up to date
+        run: uv lock --check
       - name: Build package
         run: make build
-      - name: Cache release
-        id: restore-release
-        uses: actions/cache@v6
+      - name: Upload release
+        uses: actions/upload-artifact@v4
         with:
-          path: dist
-          key: release-${{ env.pythonLocation }}-${{ hashFiles('setup.py') }}-${{ github.sha }}
+          name: dist
+          path: dist/
 
   # openfisca_japan/tests 配下のテストを実行
   test:
@@ -38,16 +32,23 @@ jobs:
     needs: [build]
     steps:
       - uses: actions/checkout@v7
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: "0.12.0"
+          enable-cache: true
       - name: Set up Python
-        uses: actions/setup-python@v7
+        run: uv python install
+      - name: Download release
+        uses: actions/download-artifact@v4
         with:
-          python-version: 3.11.18
-      - name: Cache build
-        id: restore-build
-        uses: actions/cache@v6
-        with:
-          path: ${{ env.pythonLocation }}
-          key: build-${{ env.pythonLocation }}-${{ hashFiles('setup.py') }}-${{ github.sha }}
+          name: dist
+          path: dist/
+      # build ジョブで作った wheel（配布物と同じもの）を入れてテストする
+      - name: Install package
+        run: |
+          uv sync --locked --no-install-project
+          uv pip install --no-deps dist/*.whl
       - name: Lint source codes
         run: make check-style
       - name: Run backend tests
