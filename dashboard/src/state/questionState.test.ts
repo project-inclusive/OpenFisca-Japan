@@ -2651,7 +2651,7 @@ test('あなた(災害モード): 住宅が被害を受けていますか？: no
 
 // ---- あなた: 住宅被害の状況 ----
 
-test('あなた(災害モード): 住宅被害の状況: 次の質問が「住宅再建方法」', () => {
+test('あなた(災害モード): 住宅被害の状況（当てはまるもののうち最も上のものを選んでください）: 次の質問が「住宅再建方法」', () => {
   const actor = createActor(questionStateMachine);
   actor.start();
   skipDisasterUntil(
