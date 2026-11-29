@@ -38,8 +38,8 @@ description: dashboard（フロントエンド）のテストを足す・直す�
 
 ## 2. 観点のタグを選んで付ける
 
-1. `tools/test_report/viewpoints.yaml` の `viewpoints` から、そのテストが確かめる観点と条件を選びます。タグは `観点:条件` の形（例: `input:empty`）です。
-2. 結び付く対象の期待する条件（`applicability`・`file_cells`）に合うタグを選びます。合わないタグは「未分類」に出ます。
+1. `tools/test_report/viewpoints.yaml` の `viewpoints` から、そのテストが確かめる観点と条件を選びます。タグは `観点:条件` の形（例: `input:empty`）です。条件の意味は観点の `description` にしか書いていません。迷ったら、既にその条件のタグを持つテスト（`grep -rn "'input:invalid'" src` など）にそろえ、ないときは利用者に確かめます。
+2. 結び付く対象の期待する条件（`applicability`・`file_cells`）に合うタグを選びます。合わないタグは「未分類」に出ます。既にあるファイルでも、`bindings` が `name` の正規表現で対象を絞っているとき（`questionTemplates.test.tsx` の「年齢」「金額」など）は、テスト名にその語を入れます。入れないと「未分類」に出ます。
 3. 宣言に文字列の配列リテラルで直接書きます。`describe` からの継承や変数のタグは読まれません。
    - Vitest: `test('…', { tags: ['input:empty'] }, () => { … })`
    - Playwright: `test('…', { tag: ['@compatibility:smoke'] }, async () => { … })`
@@ -56,7 +56,7 @@ description: dashboard（フロントエンド）のテストを足す・直す�
 | `features`             | 説明を書いたファイルを、根拠としてどれかの機能の `files` に置く（品質の観点も確かめるなら `{file, qualities}`） | `test_descriptions` にあるのに機能に置いていないと `--write-test-note` がエラーで止まる |
 | `classification_rules` | タグを書かないテストの、ファイルと名前の正規表現と足すタグ（任意）                                              | タグも規則もないテストは「未分類」に出る                                                |
 
-状態の機械のテストの質問名と E2E の project の端末は、`bindings` に書かなくても結びます。ファイルの名前を変える・消すときは、これらのキーの古いパスも直します。
+`src/state/questionState.test.ts` のテストは、名前を `: ` で区切った 2 番目の部分が質問名の全文（例: `住宅被害の状況（当てはまるもののうち最も上のものを選んでください）`）と一致するときだけ、`bindings` に書かなくても `question:<質問名>` に結びます。質問名を省くとエラーにならず、レポートに「テストなし」と出るだけです。E2E の project の端末も、書かなくても結びます。ファイルの名前を変える・消すときは、これらのキーの古いパスも直します。
 
 ## 4. 質問を足すときのテスト
 
@@ -71,5 +71,5 @@ description: dashboard（フロントエンド）のテストを足す・直す�
 
 1. テストの本体: 書いた種類の流し方（1 の表）と、`dashboard` で `npm run lint`・`npm run pretty:check`。
 2. リポジトリのルートで `python tools/test_report/report.py --write-test-note`。`docs/frontend_test_note.md` の生成の区間が作り直されます。区間は手で直しません。
-3. リポジトリのルートで `make test-report`。`tmp/test-report/frontend.md` で、未分類のテストと説明のないファイルが 0 件であることを確かめます。0 件でなければ 2・3 に戻ります。
+3. リポジトリのルートで `make test-report`。状態の機械のテスト（`tools/test_report/trace_files.mjs` の `traceTestFiles` のファイル）を変えたときは、先に `dashboard` で `npm run test -- --config ../tools/test_report/trace.config.mjs --reporter=json --outputFile=../tmp/test-report/unit.results.json` をファイルを絞らずに流し、遷移の通過の記録を取り直します（`tools/test_report/README.md` の「実行結果と網羅率の追加」）。取り直さないと、`transitions.csv` が「判定不能」になります。`tmp/test-report/frontend.md` で、未分類のテストと説明のないファイルが 0 件であることを確かめます。0 件でなければ 2・3 に戻ります。
 4. 道具（`tools/test_report`・`tools/make_docs`）や `viewpoints.yaml` を変えたときは `python -m pytest tools/test_report tools/make_docs`。上流の CI はこれを流さないため、結果を pull request の本文に書きます。
