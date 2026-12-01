@@ -386,7 +386,7 @@ python -m pytest tools/test_report
 
 通過は名前から推測せず、記録の対象のテストを実行した際の `@xstate.microstep` で選ばれた遷移を記録する。ガードの同じ到着先も分岐番号で区別する。補助の設定 `trace.config.mjs` は通常の設定に記録用のセットアップ（`dashboard/testReportTrace.mjs`）を足すだけなので、アプリのテスト・通常の設定・件数は変えない。採取は「実行結果と網羅率の追加」の手順の unit の行で行う（`viewpoints.yaml` の unit の `run` と、記録がないときに Markdown に出すコマンドも同じ）。
 
-記録の対象は、`createActor(questionStateMachine` で状態機械に event を送る unit のテストのファイルで、正本は `trace_files.mjs` の `traceTestFiles`（今は `src/state/progress.test.ts`・`src/state/questionState.model.test.ts`・`src/state/questionState.test.ts`）。ほかのファイルの記録は書き出さない。対象を足したら `traceTestFiles` に書く。pytest は、`createActor(questionStateMachine` を含む unit のテストのファイルと `traceTestFiles` が同じであることを確かめる。
+記録の対象は、`createActor(questionStateMachine` で状態機械に event を送る unit のテストのファイルで、正本は `trace_files.mjs` の `traceTestFiles` で指定されているファイル一覧である。ほかのファイルの記録は書き出さない。対象を足したら `traceTestFiles` に書く。pytest は、`createActor(questionStateMachine` を含む unit のテストのファイルと `traceTestFiles` が同じであることを確かめる。
 
 テストのファイルごとに別の worker で流れ、記録はファイルの間で共有されないため、ファイルごとに `tmp/test-report/transitions.trace/` の下の 1 つの JSON（`file`・`fingerprint`・`tests`）に書き出し、レポートで合わせる（`--input-dir` を変える場合は、このディレクトリごと同じディレクトリへコピーする）。`通過したテスト` は `ファイル > テストの名前` で示すので、2 つのファイルに同じ名前のテストがあっても分かれる。照合の SHA-256 は、モデル・質問定義・記録の対象のテストのファイルのすべてから `trace_files.mjs` の `traceFingerprint` で作り、`testReportTrace.mjs` と `machine_graph.cjs` は同じ関数を使う。どれかのファイルを変えると、古い記録は採用されない。
 
