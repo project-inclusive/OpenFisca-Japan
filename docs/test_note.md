@@ -79,7 +79,7 @@ EOF
 ## フロントエンド
 
 - **何があるか**: `dashboard` の単体（Vitest の node・jsdom）、コンポーネント（Storybook の story と Browser Mode）、E2E（Playwright のモック応答の smoke）、見た目の比較（画像・ARIA スナップショット）。どの層も本物のバックエンドにはつながない。
-- **どこまでか**: 1,248 件（単体 8 ファイル 1,087 件・コンポーネント 13 ファイル 136 件・E2E 3 ファイル 25 件（5 件 × 5 つの project））。見た目の比較は通常の E2E とは別の設定で 26 件（13 画面 × 2 幅）ある。テストのない確認ケース（不足の候補）は 123 か所である。
+- **どこまでか**: 1,273 件（単体 9 ファイル 1,100 件・コンポーネント 14 ファイル 143 件・E2E 4 ファイル 30 件（6 件 × 5 つの project））。見た目の比較は通常の E2E とは別の設定で 26 件（13 画面 × 2 幅）ある。テストのない確認ケース（不足の候補）は 120 か所である。
 - **流し方と CI**: `.github/workflows/test_frontend.yml` の `test` ジョブで、push と pull request のたびに ESLint・Prettier・`npm run test`（単体）・`npm run test:ui`（story と Browser Mode）・Storybook のビルド・ビルド・`npm run test:e2e` の順に流れる。見た目の比較は同じ workflow の `visual` ジョブで、固定した Docker のイメージの中で流れる。網羅率（`--coverage`）と `make test-report` は CI で流れない。
 
 ```bash
@@ -89,14 +89,14 @@ make test-report
 cd dashboard && npx playwright test --config playwright.visual.config.ts --list
 ```
 
-残っていること: テストが通っても本番で起こりうること（金額と判定の誤り、本物の API との形の食い違い、地震被災者支援のモードの通しの操作、実機の IME、a11y の違反、既知の不具合 1 件）と、テストの作り方による制約は、[保証していないこと・既知の制約](./frontend_test_note.md#保証していないこと既知の制約) にある。テストのない確認ケースは、`make test-report` の `cases.csv` で確かめる。
+残っていること: テストが通っても本番で起こりうること（金額と判定の誤り、本物の API との形の食い違い、地震被災者支援のモードの家族のいる世帯の通しの操作、実機の IME、a11y の違反、結果から戻って答え直せないこと）と、テストの作り方による制約は、[保証していないこと・既知の制約](./frontend_test_note.md#保証していないこと既知の制約) にある。テストのない確認ケースは、`make test-report` の `cases.csv` で確かめる。
 
 詳しい文書: 機能ごとに保証していることは [フロントエンドのテストで保証していること](./frontend_test_note.md)、流し方は [開発ドキュメントの「フロントエンド」](./dev_note.md#フロントエンド)、レポートの出し方は [`tools/test_report/README.md`](https://github.com/project-inclusive/OpenFisca-Japan/blob/main/tools/test_report/README.md) にある。
 
 ## 道具
 
 - **何があるか**: `tools/make_docs/test_make_docs.py`（制度ドキュメントの生成の、数の書式とパラメータの単位の警告）と、`tools/test_report/test_report.py`（フロントエンドのテストレポートの一覧・集計・CSV と、[フロントエンドのテストで保証していること](./frontend_test_note.md) の生成した区間）の pytest。
-- **どこまでか**: 63 件（`test_make_docs.py` 6 件・`test_report.py` 57 件）。`tools/make_tests`・`tools/dependency_graph`・`tools/municipalities_order` にテストはない。
+- **どこまでか**: 68 件（`test_make_docs.py` 6 件・`test_report.py` 62 件）。`tools/make_tests`・`tools/dependency_graph`・`tools/municipalities_order` にテストはない。
 - **流し方と CI**: 道具とそのテストを変えたときに、変えた人が `python -m pytest tools/make_docs tools/test_report` を手で流し、pull request の本文に結果を書く。この pytest は CI に入れないと決めている（CI の `make check-docs` は生成物とソースの差を確かめるもので、この pytest ではない）。`make install` で入る開発の依存（`jsonschema` など）が要る。
 
 ```bash

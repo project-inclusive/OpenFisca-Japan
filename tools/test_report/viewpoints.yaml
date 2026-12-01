@@ -287,6 +287,84 @@ bindings:
   - file: src/state/questionState.test.ts
     targets:
       - file:src/state/questionState.ts
+  - file: src/state/questionState.model.test.ts
+    targets:
+      - file:src/state/questionState.ts
+  # 答えた値の保存と next → back は、道すじのテストがモードごとに行けるすべての質問で確かめる。
+  # 質問の一覧は questionState.model.test.ts の reachable と同じにする（見積もりモードの質問は確かめない）。
+  - file: src/state/questionState.model.test.ts
+    name: '^かんたん見積もり > (次へ進んでから戻ると|答えた値が)'
+    targets:
+      - question:寝泊まりしている地域
+      - question:年齢
+      - question:年収
+      - question:配偶者はいますか？
+      - question:子どもの人数
+  - file: src/state/questionState.model.test.ts
+    name: '^くわしく見積もり > (次へ進んでから戻ると|答えた値が)'
+    targets:
+      - question:寝泊まりしている地域
+      - question:年齢
+      - question:年収
+      - question:預貯金
+      - question:現在仕事をしていますか？
+      - question:仕事
+      - question:6か月以内に新しい仕事を始めましたか？
+      - question:休職中ですか？
+      - question:休職中に給与の支払いがない状態ですか？
+      - question:病気やけが、障害はありますか？
+      - question:業務によって病気やけがをしましたか？
+      - question:病気やけがによって連続3日以上休業していますか？
+      - question:身体障害者手帳を持っていますか？
+      - question:精神障害者保健福祉手帳を持っていますか？
+      - question:療育手帳、または愛の手帳を持っていますか？
+      - question:内部障害（内臓などのからだの内部の障害）がありますか？
+      - question:脳性まひ、または進行性筋萎縮症ですか？
+      - question:人工透析を行っていますか？
+      - question:慢性腎不全ですか？
+      - question:腎不全ですか？
+      - question:放射線障害がありますか？
+      - question:感染症にかかっていますか？
+      - question:先天性の血液凝固因子異常症（血友病等）ですか？
+      - question:血液凝固因子異常症のうち、当てはまるものはどれですか？
+      - question:肝硬変や肝がんにかかっていますか？または肝移植をおこないましたか？
+      - question:血液製剤の投与によってHIVに感染しましたか？
+      - question:血液製剤の投与によってC型肝炎ウイルスに感染しましたか？
+      - question:HIVに感染していますか？
+      - question:エイズを発症していますか？
+      - question:C型肝炎に感染していますか？
+      - question:家族に血液製剤によってHIVに感染した方はいますか？
+      - question:入院中ですか？
+      - question:介護施設に入所していますか？
+      - question:在宅療養中（結核、または治療に3か月以上かかるもの）ですか？
+      - question:妊娠中、または産後6ヵ月以内ですか？
+      - question:以下のいずれかに当てはまりますか？
+      - question:困りごとはありますか？
+      - question:家を借りたいですか？
+      - question:高校、大学、専門学校、職業訓練学校等の学生ですか？
+      - question:高校に通っていますか？
+      - question:通っている高校の種類を選んでください（1）
+      - question:通っている高校の種類を選んでください（2）
+      - question:配偶者はいますか？
+      - question:子どもの人数
+      - question:親の人数
+  - file: src/state/questionState.model.test.ts
+    name: '^地震被災者支援制度見積もり > (次へ進んでから戻ると|答えた値が)'
+    targets:
+      - question:寝泊まりしている地域
+      - question:年齢
+      - question:被災前の年収
+      - question:住宅が被害を受けていますか？
+      - question:住宅被害の状況（当てはまるもののうち最も上のものを選んでください）
+      - question:住宅再建方法
+      - question:家財の３分の１以上の損害が発生しましたか？
+      - question:災害により負傷し、1ヶ月以上療養を続けていますか？
+      - question:災害によって、精神または身体に重い障害がありますか？
+      - question:家族に災害で亡くなった方はいますか？
+      - question:災害で生計維持者が亡くなりましたか？
+      - question:配偶者はいますか？
+      - question:子どもの人数
+      - question:親の人数
   - file: src/components/result/shareLink.test.ts
     targets:
       - file:src/components/result/shareLink.ts
@@ -430,6 +508,10 @@ bindings:
     targets:
       - mode:地震被災者支援制度見積もり
     name: 災害
+  - file: e2e/DisasterCalculation.spec.ts
+    targets:
+      - mode:地震被災者支援制度見積もり
+    name: 地震被災者支援
   - file: src/components/result/result.stories.tsx
     targets:
       - result:給付
@@ -448,6 +530,10 @@ bindings:
   - file: e2e/DetailedCalculation.spec.ts
     targets:
       - route:/calculate
+      - route:/result
+  - file: e2e/DisasterCalculation.spec.ts
+    targets:
+      - route:/calculate-disaster
       - route:/result
   - file: src/components/layout/uiCompatibility.browser.test.tsx
     targets:
@@ -567,6 +653,39 @@ bindings:
     name: not-found for an unknown URL
     targets:
       - error:NotFoundError
+  - file: src/appFlow.browser.test.tsx
+    name: result
+    targets:
+      - file:src/App.tsx
+      - route:/result
+  - file: src/appFlow.browser.test.tsx
+    name: shows the calculated result in
+    targets:
+      - file:src/components/top/topPage.tsx
+      - file:src/components/TermsModal.tsx
+  - file: src/appFlow.browser.test.tsx
+    name: result in かんたん見積もり|going back|home button
+    targets:
+      - mode:かんたん見積もり
+      - route:/calculate-simple
+  - file: src/appFlow.browser.test.tsx
+    name: result in くわしく見積もり
+    targets:
+      - mode:くわしく見積もり
+      - route:/calculate
+  - file: src/appFlow.browser.test.tsx
+    name: result in 地震被災者支援制度見積もり
+    targets:
+      - mode:地震被災者支援制度見積もり
+      - route:/calculate-disaster
+  - file: src/appFlow.browser.test.tsx
+    name: in the middle of the questions
+    targets:
+      - file:src/components/questions/question.tsx
+  - file: src/appFlow.browser.test.tsx
+    name: copied result link
+    targets:
+      - file:src/components/result/result.tsx
   - file: src/components/result/resultShare.browser.test.tsx
     targets:
       - file:src/components/result/result.tsx
@@ -683,13 +802,13 @@ file_cells:
 # 既存テストの名前の型に限って分類する。新しい型は未分類として見直す。
 classification_rules:
   - file: src/state/questionState.test.ts
-    name: '値が設定されている$|複数いる場合 → 次の子どもの年齢へ$|1人のみ → 結果へ$|複数いる場合 → 次の親の年収へ$|この質問で終了$|^かんたん見積もり: 子どもがいない場合すぐに終了$'
+    name: '複数いる場合 → 次の子どもの年齢へ$|1人のみ → 結果へ$|複数いる場合 → 次の親の年収へ$|この質問で終了$|^かんたん見積もり: 子どもがいない場合すぐに終了$'
     tags: [state:conversion]
   - file: src/state/questionState.test.ts
     name: '次の質問が|^かんたん見積もりの質問遷移$'
     tags: [transition:forward]
   - file: src/state/questionState.test.ts
-    name: 'next->backで元の(質問|世帯員)に戻る$|^最初の質問に戻り別の見積もりモードを設定できる$'
+    name: '^最初の質問に戻り別の見積もりモードを設定できる$'
     tags: [transition:back]
   - file: src/state/convert.test.ts
     name: 未回答
@@ -846,7 +965,7 @@ classification_rules:
     name: 'renders calculated work programs|shows a reference and explanation without a desk'
     tags: [display:present, display:url]
   - file: src/components/result/applicable.browser.test.tsx
-    name: 'merges backend and frontend programs|replaces displayed programs|refreshes programs when only the frontend calculation changes'
+    name: 'merges backend and frontend programs|replaces displayed programs|uses the frontend household set before the backend result arrives'
     tags: [display:present, display:absent]
   - file: src/components/result/applicable.browser.test.tsx
     name: 'hides the section without applicable results'
@@ -862,8 +981,11 @@ classification_rules:
 # import・一覧・観点の件数とは独立した、assertion の受け持ち。
 test_descriptions:
   src/state/questionState.test.ts:
-    verifies: 決まった回答経路で目的の質問まで進み、値の保存・次の質問・戻る際の質問と回答と世帯員の復元、一部の分岐を確認する。
-    does_not_verify: 画面表示、すべての回答経路・分岐の組合せ、入力値の妥当性。
+    verifies: 決まった回答経路で目的の質問まで進み、回答ごとの次の質問（世帯員の切り替えと結果への移動を含む）と、見積もりモードの選び直しを確認する。
+    does_not_verify: 答えた値の保存と戻る動き（questionState.model.test.tsで確かめる）、画面表示、すべての回答経路・分岐の組合せ、入力値の妥当性。
+  src/state/questionState.model.test.ts:
+    verifies: xstate/graphで、質問ごとの回答の代表（はい・いいえ、人数0・1・2、選択肢のそれぞれ、選択肢が3つまでの複数選択の組み合わせなど）から状態の機械の道すじを作り、3モードで行ける質問がモードごとの一覧と一致すること、どの状態からも結果まで行き止まらないこと、次へ進んでから戻ると元の質問・世帯員・回答に戻ること、答えた値が今の世帯員の回答としてcontextにそのまま入りほかは変わらないことを確認する。
+    does_not_verify: 次の質問がどれかの期待値（questionState.test.tsで確かめる）、代表にない回答（選択肢が4つ以上の複数選択の組み合わせ、3人以上の家族など）、結果からのreset、画面表示。
   src/state/convert.test.ts:
     verifies: 主に回答を1項目ずつ設定し、contextから送信する世帯JSONの変数名・期間・単位換算・未回答の省略・世帯員追加・変換規則を確認する。
     does_not_verify: 複数回答の組合せ、バックエンドによる受理。
@@ -902,7 +1024,10 @@ test_descriptions:
     does_not_verify: 全回答経路、実API・制度計算。
   e2e/DetailedCalculation.spec.ts:
     verifies: 5設定でくわしい見積もりの決まった回答経路からモック結果の表示までを確認する。
-    does_not_verify: 全回答経路、災害モードの通し、実API・制度計算。
+    does_not_verify: 全回答経路、実API・制度計算。
+  e2e/DisasterCalculation.spec.ts:
+    verifies: 5設定で地震被災者支援見積もりの、同意と住宅被害ありの決まった回答経路から、送信した被害の項目とモック結果・モードの表示までを確認する。
+    does_not_verify: 全回答経路（家族・死亡した世帯員の質問）、災害の制度の金額表示、実API・制度計算。
   e2e/visual/screens.spec.ts:
     verifies: 通常のE2Eの設定から外し、playwright.visual.config.tsでだけ実行する（この表の件数は0）。固定したDocker環境のChromiumで、13画面をdesktopとmobileの2幅で撮り、保存した期待値と画像・ARIAスナップショットが一致することを確認する。
     does_not_verify: 5ブラウザー・端末設定、操作の結果、期待値そのものの正しさ（撮影時にレビューする）。
@@ -921,6 +1046,9 @@ test_descriptions:
   src/App.browser.test.tsx:
     verifies: Appのルート表で、2つの同意の確認と取り消し・閉じたときの解除、トップの説明とフッターのリンク、3モードの画面を直接開いて始めること、プライバシーポリシー・保存した結果のURL・応答エラー・存在しないURLの表示と戻り先を確認する。
     does_not_verify: 同意から結果までの通し（E2E）、実API、全端末。
+  src/appFlow.browser.test.tsx:
+    verifies: 状態に初期値を入れずにAppを描画し、計算のAPIの応答だけを差し替えて、画面の操作だけで、3モードで同意から答えて結果に期待する制度とモードが出ること、途中の前へで住所と金額の答えが戻りその答えで送ること、結果のリンクをコピーして新しい描画で開くと同じ結果とモードが出て同意が残らないことを確認する。結果から戻って答え直すこと（ブラウザーの戻る、ホームからの見積もり直し）は、今のアプリでは結果へ戻されるため、正しい期待値のit.failsで記録する。
+    does_not_verify: 制度の計算と金額の正しさ、家族のいる回答経路（かんたん見積もりの子ども1人を除く）、はい・いいえの選択の復元、実API、全端末。
   src/components/result/resultShare.browser.test.tsx:
     verifies: モック応答で、短縮・旧形式の共有リンクを3モードで開いた送信内容とQRのURL、壊れたリンクのエラーと戻り先、リンクのコピー、コピーの拒否と環境情報のコピーの再試行、画像保存と読み込み中の表示を確認する。
     does_not_verify: QRの画像そのもの、画像の中身、実際のクリップボードと実API。
@@ -934,7 +1062,7 @@ test_descriptions:
     verifies: 給付の金額の並びと単位、貸付の上限と区分、HIVの回答による拠点病院の表示、拠点病院の並びと重複の除去、注記つきの窓口と各リンクを確認する。
     does_not_verify: 実制度計算、すべての制度と窓口、自動a11y検査での合否。
   src/components/result/applicable.browser.test.tsx:
-    verifies: 困りごとから候補にした制度の表示と説明・窓口、バックエンドとフロントの制度の統合と重複・偽の値の除外、結果がないときの非表示、HIVの回答による窓口、結果の都道府県による窓口、新しい結果での入れ替えを確認する。フロントの結果だけが変わったときの入れ替えは既知の失敗（it.fails）として残す。
+    verifies: 困りごとから候補にした制度の表示と説明・窓口、バックエンドとフロントの制度の統合と重複・偽の値の除外、結果がないときの非表示、HIVの回答による窓口、結果の都道府県による窓口、新しい結果での入れ替え、フロントの結果がバックエンドの結果より先に入る順序で最新のフロントの制度だけが出ることを確認する。
     does_not_verify: 制度を受けられるかの判定、すべての制度と窓口、全端末。
 # 段階ごとの全体の受け持ち。
 responsibilities:
@@ -987,19 +1115,26 @@ features:
   - name: 質問（3 つの見積もりモード）
     guarantees: >-
       かんたん・くわしく・地震被災者支援の 3 つのモードで、実際の状態機械につないだ質問画面が、未回答では進まず、次へ・前へで回答を復元し、世帯員ごとに入力欄を切り替えること、3 つのモードとも最後の質問のあとに結果へ移って世帯を保存することを保証する。
+      3 つのモードとも、同意から決まった回答経路で結果の表示までを、5 つのブラウザー・端末の設定の E2E で 1 本ずつ通している。
+      同じ通しと途中で戻ったときの回答の復元は、状態に触れず画面の操作だけで進める Browser Mode のテストでも確かめている。
+      状態の機械だけについては、質問ごとの回答の代表から作った道すじで、各モードの質問に行けること、行き止まらず結果まで行けること、答えた値がそのまま保存されること、戻ると回答が戻ることを確かめている。質問ごとの次の質問は、決まった回答経路で確かめている。
       進捗は決まった時点の値と下限だけを確かめている。
     risks: >-
-      確かめているのは決まった回答経路だけであり、ほかの回答の組み合わせで質問が飛ぶ・行き止まる不具合は本番で起こりうる。
+      画面と E2E で確かめているのは決まった回答経路だけである。状態の機械の道すじは回答の代表から作るため、代表にない回答の組み合わせ（選択肢が 4 つ以上の複数選択の組み合わせ、3 人以上の家族など）で質問が飛ぶ・行き止まる不具合は本番で起こりうる。
+      地震被災者支援のモードの E2E は家族のいない世帯だけを通し、家族と災害で亡くなった方についての質問は E2E で通していない。
+      結果の画面から戻って答え直すこと（ブラウザーの戻る、ホームからの見積もり直し）は、今のアプリでは結果へ戻されてしまい、it.fails で記録しているだけである。
       進捗が途中で戻る、最後に 1 にならない、といったことは確かめない。
-      地震被災者支援のモードは、同意から結果までを E2E で通していない。
     files:
       - src/state/questionState.test.ts
+      - src/state/questionState.model.test.ts
       - src/state/progress.test.ts
       - src/components/questions/question.browser.test.tsx
       - src/App.browser.test.tsx
+      - src/appFlow.browser.test.tsx
       - { file: src/components/layout/uiCompatibility.browser.test.tsx, qualities: [compatibility, a11y] }
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
+      - { file: e2e/DisasterCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/visual/screens.spec.ts, qualities: [visual] }
   - name: 入力欄
     guarantees: >-
@@ -1016,6 +1151,7 @@ features:
       - { file: src/components/questions/template/questionTemplates.device.test.tsx, qualities: [compatibility] }
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
+      - { file: e2e/DisasterCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/visual/screens.spec.ts, qualities: [visual] }
   - name: 計算の依頼
     guarantees: >-
@@ -1031,12 +1167,13 @@ features:
       - src/components/result/result.stories.tsx
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
+      - { file: e2e/DisasterCalculation.spec.ts, qualities: [journey, compatibility] }
   - name: 結果（給付・貸付・窓口）
     guarantees: >-
       モックの応答に対して、給付・貸付・窓口の欄の有無、地域・URL・金額の幅・単位・HIV の回答による表示の分かれ方と、バックエンドとフロントエンドの制度の統合と重複の除外を保証する。
     risks: >-
       給付・貸付の金額と、制度を受けられるかの判定が正しいことは保証しない。応答は画面が読む形に合わせた手作りのデータであり、計算はバックエンドのテストに任せている。
-      すべての制度と窓口のデータも確かめない。既知の不具合として、フロントエンドの計算結果だけが変わったときに表示する制度が入れ替わらない（it.fails で残している）。
+      すべての制度と窓口のデータも確かめない。
     files:
       - src/components/result/applicable.browser.test.tsx
       - src/components/result/resultDetails.browser.test.tsx
@@ -1045,10 +1182,12 @@ features:
       - { file: src/components/layout/uiCompatibility.browser.test.tsx, qualities: [compatibility, a11y] }
       - { file: e2e/SimpleCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/DetailedCalculation.spec.ts, qualities: [journey, compatibility] }
+      - { file: e2e/DisasterCalculation.spec.ts, qualities: [journey, compatibility] }
       - { file: e2e/visual/screens.spec.ts, qualities: [visual] }
   - name: 共有
     guarantees: >-
       共有データの主な項目の往復と短縮・旧形式のリンクの読み込み、3 つのモードの共有リンクを開いたときの送信内容、壊れたリンクのエラーと戻り先、リンクのコピーと失敗時の再試行、画像の保存の操作を保証する。
+      答えて出した結果のリンクを、新しい描画で開くと同じ結果とモードが出ることも確かめている。
     risks: >-
       共有データのすべての項目が往復で一致することは確かめない。
       QR と保存した画像の中身、実際のクリップボードと端末ごとの権限での動きは確かめない。
@@ -1057,6 +1196,7 @@ features:
       - src/components/result/resultShare.browser.test.tsx
       - { file: src/components/result/resultShare.stories.tsx, qualities: [behavior, a11y] }
       - src/App.browser.test.tsx
+      - src/appFlow.browser.test.tsx
   - name: エラーの画面
     guarantees: >-
       汎用・存在しない URL・応答エラーの 3 つの画面の表示と、モードごとの戻り先、キー操作を保証する。

@@ -1,7 +1,6 @@
 // Load the pure state model through the installed TypeScript compiler; no app or test bodies.
 const fs = require('node:fs');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const { createRequire } = require('node:module');
 const fromDashboard = createRequire(
   path.resolve(__dirname, '../../dashboard/package.json')
@@ -137,22 +136,17 @@ async function main() {
       }
     }
   }
-  const fingerprint = crypto.createHash('sha256');
-  for (const file of [
-    'questionState.ts',
-    'questionDefinition.ts',
-    'questionState.test.ts',
-  ])
-    fingerprint.update(
-      fs.readFileSync(path.join(__dirname, '../../dashboard/src/state', file))
-    );
+  const { traceFingerprint, traceTestFiles } = await import(
+    './trace_files.mjs'
+  );
   process.stdout.write(
     JSON.stringify({
       transitions,
       representatives,
       probes,
       sampled: sampled.size,
-      fingerprint: fingerprint.digest('hex'),
+      fingerprint: traceFingerprint(path.resolve(__dirname, '../../dashboard')),
+      trace_files: traceTestFiles,
     })
   );
 }

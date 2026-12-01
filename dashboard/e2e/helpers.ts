@@ -1,29 +1,40 @@
 import { expect, Page, Request } from '@playwright/test';
 import { calculationDate } from '../src/mocks/calculateFixtures';
 
-export async function startCalculation(
-  page: Page,
-  mode: 'simple' | 'detailed'
-) {
+const modes = {
+  simple: {
+    entry: (page: Page) => page.getByTestId('calculate-simple-button'),
+    path: /\/calculate-simple$/,
+    label: 'かんたん見積もり',
+  },
+  detailed: {
+    entry: (page: Page) => page.getByTestId('calculate-detail-button'),
+    path: /\/calculate$/,
+    label: 'くわしく見積もり',
+  },
+  // The disaster entry has no test id; its link name is the visible label.
+  disaster: {
+    entry: (page: Page) =>
+      page.getByRole('link', {
+        name: '地震被災者支援制度見積もり',
+        exact: true,
+      }),
+    path: /\/calculate-disaster$/,
+    label: '地震被災者支援見積もり',
+  },
+} as const;
+
+export async function startCalculation(page: Page, mode: keyof typeof modes) {
   await page.clock.setFixedTime(new Date(`${calculationDate}T12:00:00+09:00`));
   await page.goto('/');
-  await page
-    .getByTestId(
-      mode === 'simple' ? 'calculate-simple-button' : 'calculate-detail-button'
-    )
-    .click();
+  await modes[mode].entry(page).click();
   await page.getByTestId('restrictions-checkbox').click();
   await page.getByTestId('terms-checkbox').click();
   await page.getByTestId('start-button').click();
-  await expect(page).toHaveURL(
-    mode === 'simple' ? /\/calculate-simple$/ : /\/calculate$/
-  );
+  await expect(page).toHaveURL(modes[mode].path);
   await expect(page.getByText('あなたについて', { exact: true })).toBeVisible();
   await expect(
-    page.getByText(
-      mode === 'simple' ? 'かんたん見積もり' : 'くわしく見積もり',
-      { exact: true }
-    )
+    page.getByText(modes[mode].label, { exact: true })
   ).toBeVisible();
 }
 

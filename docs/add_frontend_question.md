@@ -12,7 +12,8 @@
 |---|---|
 | `dashboard/src/state/questionDefinition.ts` | 質問の型定義・定数登録 |
 | `dashboard/src/state/questionState.ts` | XState context 初期化 + state 定義 |
-| `dashboard/src/components/forms/questions/` | 質問コンポーネント（新規作成） |
+| `dashboard/src/state/convert.ts` | 回答を OpenFisca の変数へ変換 |
+| `dashboard/src/state/*.test.ts` と `tools/test_report/viewpoints.yaml` | テストとテストのレポートの定義（[チェックリスト](#チェックリスト)） |
 
 ---
 
@@ -181,109 +182,9 @@ states: {
 
 ---
 
-### Step 4: React コンポーネントを作成する
+### Step 4: 画面のコンポーネントは作らない
 
-`dashboard/src/components/forms/questions/` に新しいファイルを作成します。
-各タイプに対応するテンプレートコンポーネントを使います。
-
-#### Boolean（はい／いいえ）
-
-```tsx
-// dashboard/src/components/forms/questions/newBooleanQuestion.tsx
-import { useRecoilState, useRecoilValue } from 'recoil';
-import { YesNoQuestion } from '../templates/yesNoQuestion';
-import { currentDateAtom, householdAtom } from '../../../state';
-
-export const NewBooleanQuestion = ({ personName }: { personName: string }) => {
-  const currentDate = useRecoilValue(currentDateAtom);
-  const [household, setHousehold] = useRecoilState(householdAtom);
-
-  const yesOnClick = () => {
-    const newHousehold = { ...household };
-    newHousehold.世帯員[personName].対応するOpenFisca変数名 = { [currentDate]: true };
-    setHousehold({ ...newHousehold });
-  };
-
-  const noOnClick = () => {
-    const newHousehold = { ...household };
-    newHousehold.世帯員[personName].対応するOpenFisca変数名 = { [currentDate]: false };
-    setHousehold({ ...newHousehold });
-  };
-
-  return (
-    <YesNoQuestion
-      title="新しい質問タイトルですか？"
-      yesOnClick={yesOnClick}
-      noOnClick={noOnClick}
-    />
-  );
-};
-```
-
-#### Selection（単一選択）
-
-```tsx
-// dashboard/src/components/forms/questions/newSelectionQuestion.tsx
-import { useRecoilState, useRecoilValue } from 'recoil';
-import { SelectionQuestion } from '../templates/selectionQuestion';
-import { currentDateAtom, householdAtom } from '../../../state';
-
-export const NewSelectionQuestion = ({ personName }: { personName: string }) => {
-  const currentDate = useRecoilValue(currentDateAtom);
-  const [household, setHousehold] = useRecoilState(householdAtom);
-
-  const choices = ['選択肢A', '選択肢B', '選択肢C'];
-
-  const selections = choices.map((choice) => ({
-    selection: choice,
-    onClick: () => {
-      const newHousehold = { ...household };
-      newHousehold.世帯員[personName].対応するOpenFisca変数名 = { [currentDate]: choice };
-      setHousehold({ ...newHousehold });
-    },
-  }));
-
-  return <SelectionQuestion title="新しい選択質問" selections={selections} />;
-};
-```
-
-#### MultipleSelection（複数選択）
-
-```tsx
-// dashboard/src/components/forms/questions/newMultipleSelectionQuestion.tsx
-import { useRecoilState } from 'recoil';
-import { frontendHouseholdAtom } from '../../../state';
-import { MultipleSelectionQuestion } from '../templates/multipleSelectionQuestion';
-
-export const NewMultipleSelectionQuestion = () => {
-  const [frontendHousehold, setFrontendHousehold] = useRecoilState(frontendHouseholdAtom);
-
-  const selectionValues = ['項目1', '項目2', '項目3'];
-
-  const selections = selectionValues.map((value) => ({
-    selection: value,
-    enable: () => {
-      const copied = { ...frontendHousehold };
-      copied.対応するfrontendHouseholdのキー[value] = true;
-      setFrontendHousehold(copied);
-    },
-    disable: () => {
-      const copied = { ...frontendHousehold };
-      copied.対応するfrontendHouseholdのキー[value] = false;
-      setFrontendHousehold(copied);
-    },
-  }));
-
-  return (
-    <MultipleSelectionQuestion
-      title="新しい複数選択質問ですか？"
-      selections={selections}
-    />
-  );
-};
-```
-
-> **Note:** `対応するOpenFisca変数名` は、この質問が更新する `household.世帯員[personName]` のプロパティ名です。OpenFisca の変数定義と合わせてください。
+画面は `dashboard/src/components/questions/question.tsx` が、質問のタイプ（`isBooleanQuestion` など）に応じて `dashboard/src/components/questions/template/` のテンプレート（`YesNoQuestionTemplate`・`SelectionQuestionTemplate` など）を選んで描画します。Step 1 で定義した質問は、新しいコンポーネントのファイルを作らなくても表示されます。
 
 ---
 
@@ -295,5 +196,9 @@ export const NewMultipleSelectionQuestion = () => {
 - [ ] `questionState.ts` の `context` に初期値を追加した
 - [ ] `questionState.ts` の `states` に state を追加した
 - [ ] 直前の質問の `nextQuestionKey` または `nextConditions` を新しい質問に向けた
-- [ ] コンポーネントファイルを作成した
-- [ ] `npm run test` および `npm run typecheck` が通ることを確認した
+- [ ] `dashboard/src/state/convert.ts` で、新しい質問の回答を OpenFisca の変数へ変換した
+- [ ] `dashboard/src/state/questionState.test.ts` に新しい質問の行き先のテストを足し、`skipUntil` にステップを足した（答えた値の保存と戻る動きは書かない）
+- [ ] `dashboard/src/state/questionState.model.test.ts` の、そのモードの `reachable` に新しい質問を足した
+- [ ] `tools/test_report/viewpoints.yaml` の、道すじのテストのそのモードの `bindings` の `targets` に `question:<質問名>` を足した
+- [ ] リポジトリのルートで `make test-report` を流し、未分類のテストと説明のないファイルが 0 件であることを確かめた
+- [ ] `dashboard` で `npx tsc --noEmit` と `npm run test` が通ることを確認した

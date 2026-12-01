@@ -343,11 +343,38 @@ def composition_lines(config, tests, source, problems):
     return lines
 
 
-def observed_transitions(machine, trace):
-    """Executed evidence per transition, or None when the trace is missing or from another version."""
-    if machine is None or trace is None or trace.get("fingerprint") != machine["fingerprint"]:
+# testReportTrace.mjs writes one record per recorded test file under this directory.
+TRACE_DIRECTORY = "transitions.trace"
+
+
+def read_traces(directory):
+    """The per-file transition records, or None when none were taken."""
+    paths = sorted(directory.glob("*.json")) if directory.is_dir() else []
+    return [json.loads(path.read_text(encoding="utf-8")) for path in paths] or None
+
+
+def trace_gaps(machine, traces):
+    """Recorded test files without a record, and those whose record is from another version."""
+    by_file = {trace.get("file"): trace for trace in traces or []}
+    missing = [file for file in machine["trace_files"] if file not in by_file]
+    stale = [file for file in machine["trace_files"]
+             if file in by_file and by_file[file].get("fingerprint") != machine["fingerprint"]]
+    return missing, stale
+
+
+def observed_transitions(machine, traces):
+    """Executed evidence per transition as `file > test`, or None unless every recorded file has a current record.
+
+    A run of only some recorded files is never taken as the whole evidence.
+    """
+    if machine is None or not traces or any(trace_gaps(machine, traces)):
         return None
-    return trace["tests"]
+    observed = {}
+    for trace in traces:
+        if trace.get("file") in machine["trace_files"]:
+            for key, names in trace["tests"].items():
+                observed.setdefault(key, []).extend(f"{trace['file']} > {name}" for name in names)
+    return observed
 
 
 TRANSITION_COLUMNS = ["遷移ID", "状態", "event", "分岐", "到着先", "ガード", "通過", "通過したテスト"]
@@ -401,9 +428,13 @@ def transition_lines(machine, trace):
     if observed is not None:
         conclusion = f"{number(len(rows))} の遷移のうち {number(counts['通過'])} を通った。" + (
             f"未通過の {number(counts['未通過'])} は `transitions.csv` で確かめられる。" if counts["未通過"] else "未通過の遷移はない。")
-    elif trace is None:
+    elif not trace:
         conclusion = (f"{number(len(rows))} の遷移があるが、通過の記録がないため、どれを通ったかは分からない。"
                       f"記録の取り方は{ref('trace')}。")
+    elif not trace_gaps(machine, trace)[1]:
+        files = "・".join(f"`{file}`" for file in trace_gaps(machine, trace)[0])
+        conclusion = (f"{number(len(rows))} の遷移があるが、記録の対象のテストのうち {files} の通過の記録がないため、"
+                      f"どれを通ったかは分からない。記録の取り直し方は{ref('trace')}。")
     else:
         conclusion = (f"{number(len(rows))} の遷移があるが、通過の記録が今の状態機械・質問の定義・テストと版が違うため、"
                       f"どれを通ったかは分からない。記録の取り直し方は{ref('trace')}。")
@@ -700,9 +731,11 @@ def notes(config, targets, threshold):
                   "1 段先の探索は、`xstate/graph` の `getAdjacencyMap` で、代表回答を使ってモード・続柄・回答の組ごとに各質問の隣を試す。"
                   "到着は、重複を除く状態・世帯員・event・到着先の組で数える。"
                   "合成した context と履歴での探索であり、到達できることや全回答の組み合わせを保証しない。"],
-        "trace": ["通過は、単体の質問状態のテスト（`src/state/questionState.test.ts`）を補助の設定 `tools/test_report/trace.config.mjs` で流したときの "
-                  "XState の `@xstate.microstep` から、ガードの選択肢まで区別して `tmp/test-report/transitions.trace.json` に記録する。"
-                  "記録は、状態機械・質問の定義・テストの SHA-256 が今のものと一致するときだけ使い、記録がない・一致しないときは「判定不能」とする。"
+        "trace": ["通過は、状態機械を動かす単体のテストのファイル（`tools/test_report/trace_files.mjs` の `traceTestFiles`）を補助の設定 "
+                  "`tools/test_report/trace.config.mjs` で流したときの XState の `@xstate.microstep` から、ガードの選択肢まで区別して、"
+                  f"ファイルごとに `tmp/test-report/{TRACE_DIRECTORY}/` に記録する。通過したテストは `ファイル > テストの名前` で示す。"
+                  "記録は、状態機械・質問の定義・記録の対象のテストの SHA-256 が今のものと一致するときだけ使う。"
+                  "記録がない・一致しない・記録の対象のファイルの一部にしか記録がないときは、すべての遷移を「判定不能」とする。"
                   f"記録は{ref('results')} の単体のコマンドで、実行結果と同時に採る。"
                   "通過は assertion の強さを示さない。単体の実行結果が成功で、同じ版で採ったものかも合わせて確かめる。"],
         "coverage": ["網羅率は、`dashboard/coverage/unit/coverage-summary.json` と `dashboard/coverage/ui/coverage-summary.json` の全体（Istanbul の `total`）の値である。"
@@ -1096,7 +1129,7 @@ def main(argv=None):
         data = read_json(dashboard / "coverage" / scope / "coverage-summary.json")
         coverage[scope] = None if data is None else coverage_rows(data)
     machine = json.loads(subprocess.check_output(["node", "tools/test_report/machine_graph.cjs"], cwd=root, text=True))
-    trace = read_json(directory / "transitions.trace.json")
+    trace = read_traces(directory / TRACE_DIRECTORY)
     matrix, unclassified = build_matrix(tests, targets, config)
     output = root / args.output
     output.parent.mkdir(parents=True, exist_ok=True)

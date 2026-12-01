@@ -323,6 +323,8 @@ python -m pytest tools/test_report
 
 書き方の詳細は `tools/test_report/README.md` の「タグと分類の正本」「対象と期待する条件の編集」「`viewpoints.yaml` の構成」の節にある。
 
+テストの種類の選び方からタグ、この表の直し、質問を足すときのテスト、書いたあとの検査までの順は、skill の [`frontend-test`](../.agents/skills/frontend-test/SKILL.md)（`/frontend-test`）にまとめている。
+
 #### テストの網羅率
 
 `dashboard` で既存のテストスクリプトに `--coverage` を渡す。通常のテスト実行では網羅率を計測しない。
@@ -465,6 +467,9 @@ done
 - 追加手順は [フロントエンドへの質問追加](./add_frontend_question.md) 参照
 - またはskills `/add-question` でLLMによる自動作成も可能
   - 例: `/add-question 年金の額を聞く質問を年収の後に追加してください。質問名「年金」`
+- 質問を足すときのテスト
+  - `dashboard/src/state/questionState.test.ts` には、行き先のテスト（名前が `<世帯員>: <質問>: 次の質問が「…」`、または世帯員の切り替えや結果へ移るもの）だけを書く。`skipUntil` 系のヘルパー関数に新しい質問のステップを足し、遷移先が変わったテストを直す
+  - 答えた値の保存と、次へ進んでから戻る動きは、`dashboard/src/state/questionState.model.test.ts`（道すじのテスト）がすべての状態で確かめるため、質問ごとには書かない。新しい質問は、そのモードの `reachable` と、`tools/test_report/viewpoints.yaml` の道すじのテストの `bindings` に足す
 - 設計
   - 各状態が各質問に対応
   - context中の状態と同じ名前のキーに、ユーザーがその質問へ回答した内容を保存
