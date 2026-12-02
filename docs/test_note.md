@@ -10,7 +10,7 @@
 ## バックエンド（制度の計算）
 
 - **何があるか**: `openfisca_japan/tests/` の YAML（`*.yaml`・`*.yml`）の OpenFisca のテスト。1 つのケースが `period`・`input`・`output` を持ち、`input` の世帯で計算した変数の値が `output` の値と一致するかを確かめる。`generated/` の 3 ファイルは、`tools/make_tests` が CSV から作ったものである。
-- **流し方と CI**: `make test`（`openfisca test --country-package openfisca_japan openfisca_japan/tests`）で `generated/` を含めて全部流れる。CI は `.github/workflows/test_backend.yml` で、push と pull request のたびに `build` ジョブの `make build` のあと、`test` ジョブで `make check-style`（flake8・ruff）・`make test`・`make check-docs`（生成した制度ドキュメントとソースの差）の順に流れる。
+- **流し方と CI**: `make test`（`openfisca test --country-package openfisca_japan openfisca_japan/tests`）で `generated/` を含めて全部流れる。CI は `.github/workflows/test_backend.yml` で、push と pull request のたびに `build` ジョブの `make build` のあと、`test` ジョブで `make check-style`（flake8・ruff）・`make test`・`make test-contract`（契約テスト）・`make check-docs`（生成した制度ドキュメントとソースの差）の順に流れる。
 
 どこまでか:
 
@@ -80,7 +80,7 @@ EOF
 
 - **何があるか**: `dashboard` の単体（Vitest の node・jsdom）、コンポーネント（Storybook の story と Browser Mode）、E2E（Playwright のモック応答の smoke）、見た目の比較（画像・ARIA スナップショット）。どの層も本物のバックエンドにはつながない。
 - **どこまでか**: 1,273 件（単体 9 ファイル 1,100 件・コンポーネント 14 ファイル 143 件・E2E 4 ファイル 30 件（6 件 × 5 つの project））。見た目の比較は通常の E2E とは別の設定で 26 件（13 画面 × 2 幅）ある。テストのない確認ケース（不足の候補）は 120 か所である。
-- **流し方と CI**: `.github/workflows/test_frontend.yml` の `test` ジョブで、push と pull request のたびに ESLint・Prettier・`npm run test`（単体）・`npm run test:ui`（story と Browser Mode）・Storybook のビルド・ビルド・`npm run test:e2e` の順に流れる。見た目の比較は同じ workflow の `visual` ジョブで、固定した Docker のイメージの中で流れる。網羅率（`--coverage`）と `make test-report` は CI で流れない。
+- **流し方と CI**: `.github/workflows/test_frontend.yml` の `test` ジョブで、push と pull request のたびに ESLint・Prettier・`npm run test`（単体）・`make check-contract-households`（契約テストの入力の作り直しの確かめ）・`npm run test:ui`（story と Browser Mode）・Storybook のビルド・ビルド・`npm run test:e2e` の順に流れる。見た目の比較は同じ workflow の `visual` ジョブで、固定した Docker のイメージの中で流れる。網羅率（`--coverage`）と `make test-report` は CI で流れない。
 
 ```bash
 # 集計の節に、段階ごとのファイル数・件数と、テストのない確認ケースの数が出る（テストの本体は流さない）
@@ -120,7 +120,7 @@ python -m pytest tools/make_docs tools/test_report --collect-only -q
   - **契約テスト**: `tests/contract/test_calculate.py`。各世帯の JSON を、サーバーを起動せずに `openfisca_web_api.app.create_app` の `/calculate` に送り、エラーにならないこと、同じ世帯員が返ること、値を null にして計算を頼んだ変数（結果の画面はこの中から読む）がすべて値つきで返ることを確かめる。金額の正しさは確かめない（③ が担う）。
   - **変数の名前の照合**: `tests/contract/test_variable_names.py`。一覧の名前ごとに、制度の定義にあるか、置く場所（世帯員・世帯）と entity が合うか、結果の画面が読む変数を世帯の JSON で計算を頼んでいるか（該当制度は、フロントエンドで計算する制度でもよい）を確かめ、食い違えば失敗にする。いまわかっている食い違いは、理由をつけて `xfail`（strict）で記録する。
 - **どこまでか**（この節の数は **2026 年 12 月 2 日の時点**）: 条件の表は 32 の組み合わせで、起こりうる 2 つの条件の水準の組は 305 ある。2 つの条件の組で水準の組がもっとも多いもの（世帯の型 × 災害の状況の 20）より行を少なくはできない。照合する名前は 171（世帯員の入力 46・世帯の入力 12・計算を頼む変数 43・結果の画面の給付制度 19・貸付制度 10・該当制度 41）。pytest は 205 件（組み合わせ 32・名前 171・表とファイルの対応 1・既知の食い違いの一覧 1）で、204 件が通り、1 件が既知の食い違い（`xfail`）である。条件の表・世帯の JSON・名前の一覧を作り直して比べる Vitest は 37 件ある。
-- **流し方と CI**: CI では流れない。リポジトリのルートで次を手で流す。契約テストの結果は `make test-report` の「契約」の節に、通した組み合わせと名前の食い違いとして出る（`contract.csv`・`variable_names.csv`）。
+- **流し方と CI**: push と pull request のたびに、`.github/workflows/test_frontend.yml` の `test` ジョブが `make check-contract-households` を、`.github/workflows/test_backend.yml` の `test` ジョブが `make test-contract` を流す。手で流すときは、リポジトリのルートで次を流す。契約テストの結果は `make test-report` の「契約」の節に、通した組み合わせと名前の食い違いとして出る（`contract.csv`・`variable_names.csv`）。
 
 ```bash
 # 条件の表・convert.ts・質問の状態機械・結果の画面の設定を変えたら、作り直してコミットする
@@ -139,6 +139,5 @@ python -m pytest tests/contract --collect-only -q
 2. **3 つ以上の条件の組と、表にない回答は送っていない。** 条件の表は 2 つの条件の組までを網羅する。妊娠・HIV・手帳の種類などの回答で書かれる名前は照合するが、その回答の世帯の JSON を `/calculate` が受け付けるかは確かめていない。
 3. **モックの応答の形と `/spec`。** `dashboard/src/mocks/calculate/*.response.json` と `dashboard/src/mocks/handlers.ts` の応答の形が、`/spec` の `SituationInput`・`SituationOutput` と合うかを確かめるコードはない。固定の応答と本物の API の差は、[開発ドキュメントの「計算 API の固定データと再記録」](./dev_note.md#計算-api-の固定データと再記録) の手順で人が確かめる。
 4. **E2E は本物のバックエンドで流せない。** E2E は `page.route` で `/calculate` に固定の JSON を返し、CI もバックエンドを起動しない。
-5. **CI で流れない。** `make check-contract-households` と `make test-contract` は手で流す。
 
 詳しい文書: フロントエンドから見た影響は [保証していないこと・既知の制約](./frontend_test_note.md#保証していないこと既知の制約) の「API の形」にあり、レポートの「契約」の節と CSV の読み方は [`tools/test_report/README.md`](https://github.com/project-inclusive/OpenFisca-Japan/blob/main/tools/test_report/README.md) にある。
