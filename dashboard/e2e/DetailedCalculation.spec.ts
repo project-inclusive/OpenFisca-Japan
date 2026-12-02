@@ -73,7 +73,7 @@ test(
     await answerChoice(page, '親の人数', 'いいえ');
     expectCalculationInput(await calculation, ['子ども1']);
     await expectCalculationResult(page, async () => {
-      await expectLoanResult(page);
+      await expectLoanResult(page, '生活支援費 ~20 万円/月');
       await expect(
         page.getByText('給付される可能性のあるお金', { exact: true })
       ).toBeVisible();
@@ -82,7 +82,7 @@ test(
       ).toBeVisible();
       await expect(
         page.getByRole('button', {
-          name: '児童扶養手当 1~4.5 万円/月',
+          name: '児童扶養手当 4.6 万円/月',
           exact: true,
         })
       ).toBeVisible();

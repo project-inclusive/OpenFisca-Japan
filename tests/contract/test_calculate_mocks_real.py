@@ -8,13 +8,9 @@ from calculate_mocks import calculate, differences, read_mock, scenarios, write_
 import pytest
 
 
-# 今わかっている差。モックは結果の画面の表示を確かめるために手で決めた金額で、本物の計算の結果ではない。
-# strict のため、差がなくなると失敗して知らせる。モックを作り直したら（make calculate-mocks）ここから消す。
-KNOWN = {
-    "benefit-only": "児童扶養手当の最小・最大を、表示を確かめるため 1 万円・4.5 万円にしている",
-    "both": "児童扶養手当の最小・最大と、生活支援費・緊急小口資金を、表示を確かめるために決めた金額にしている",
-    "loan-only": "緊急小口資金を、表示を確かめるため 20 万円にしている",
-    }
+# 今わかっている差（組の名前 → 理由）。モックは本物から作り直したもの（make calculate-mocks）で、今は差がない。
+# 制度の変更などで、すぐに作り直せない差が出たときだけ理由つきで足す。strict のため、差がなくなると失敗して知らせる。
+KNOWN = {}
 
 
 @pytest.mark.parametrize("scenario", scenarios())

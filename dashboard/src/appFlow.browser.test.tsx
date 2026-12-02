@@ -194,7 +194,7 @@ const answerOneChild = async () => {
 const loanResultShown = async () => {
   await shown('見積もり結果');
   await visible(button('生活支援費 ~15 万円/月'));
-  await visible(button('緊急小口資金 ~20 万円'));
+  await visible(button('緊急小口資金 ~10 万円'));
 };
 const childBenefitShown = async () => {
   await shown('見積もり結果');
@@ -324,7 +324,7 @@ describe('sharing the result', () => {
       requests = [];
       await openApp(`${shared.pathname}${shared.search}`);
       await childBenefitShown();
-      await visible(button('生活支援費 ~15 万円/月'));
+      await visible(button('生活支援費 ~20 万円/月'));
       await shown(simple.label);
       expect(sent().子一覧).toEqual(['子ども1']);
       expect(sent().居住都道府県).toEqual(answered.居住都道府県);
