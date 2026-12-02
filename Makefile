@@ -118,3 +118,19 @@ test-contract:
 	@# dashboard/contract/ の世帯の JSON を、サーバーを起動せずに OpenFisca の /calculate に送り、
 	@# 変数の名前を制度の定義と照合する。結果は make test-report の「契約」の節が読む。
 	python -m pytest tests/contract --maxfail=0 --no-showlocals --contract-results tmp/test-report/contract.results.json
+
+.PHONY: check-calculate-mocks-spec check-calculate-mocks calculate-mocks
+check-calculate-mocks-spec:
+	@# 計算の API のモック（dashboard/src/mocks/calculate/*.json）が、/spec の OpenAPI の仕様に合うかだけを確かめる。
+	@# /calculate を呼ばないため速い。合わない点は、ファイルの中の場所つきで失敗にする。
+	python -m pytest tests/contract/test_calculate_mocks_spec.py --no-showlocals
+
+check-calculate-mocks: check-calculate-mocks-spec
+	@# モックの *.request.json を、サーバーを起動せずに /calculate に送り、*.response.json との差を場所つきで出す（書き直さない）。
+	python -m pytest tests/contract/test_calculate_mocks_real.py --no-showlocals -rxf
+
+calculate-mocks:
+	@# モックの *.response.json を、*.request.json を /calculate に送った結果で書き直す。
+	@# 書き直したら、tests/contract/test_calculate_mocks_real.py の既知の差（KNOWN）から消し、
+	@# dashboard で story・Browser Mode・E2E・見た目の比較の期待する金額を直す。
+	python -m pytest tests/contract/test_calculate_mocks_real.py --no-showlocals --update-calculate-mocks

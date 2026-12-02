@@ -5,8 +5,10 @@ import {
   answerAmount,
   answerChoice,
   expectCalculationInput,
+  expectCalculationResult,
   expectLoanResult,
   next,
+  respondToCalculation,
   startCalculation,
   waitForCalculation,
 } from './helpers';
@@ -22,10 +24,7 @@ test(
     ],
   },
   async ({ page }) => {
-    await page.route('**/calculate', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
-      await route.fulfill({ json: bothResponse });
-    });
+    await respondToCalculation(page, bothResponse);
     await startCalculation(page, 'detailed');
     await answerAddress(page);
     await page.getByLabel('年齢', { exact: true }).fill('36');
@@ -73,18 +72,20 @@ test(
     const calculation = waitForCalculation(page);
     await answerChoice(page, '親の人数', 'いいえ');
     expectCalculationInput(await calculation, ['子ども1']);
-    await expectLoanResult(page);
-    await expect(
-      page.getByText('給付される可能性のあるお金', { exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', { name: '児童手当 1.5 万円/月', exact: true })
-    ).toBeVisible();
-    await expect(
-      page.getByRole('button', {
-        name: '児童扶養手当 1~4.5 万円/月',
-        exact: true,
-      })
-    ).toBeVisible();
+    await expectCalculationResult(page, async () => {
+      await expectLoanResult(page);
+      await expect(
+        page.getByText('給付される可能性のあるお金', { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: '児童手当 1.5 万円/月', exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', {
+          name: '児童扶養手当 1~4.5 万円/月',
+          exact: true,
+        })
+      ).toBeVisible();
+    });
   }
 );

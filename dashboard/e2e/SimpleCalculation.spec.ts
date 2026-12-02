@@ -5,7 +5,9 @@ import {
   answerAmount,
   answerChoice,
   expectCalculationInput,
+  expectCalculationResult,
   expectLoanResult,
+  respondToCalculation,
   startCalculation,
   waitForCalculation,
 } from './helpers';
@@ -21,10 +23,7 @@ test(
     ],
   },
   async ({ page }) => {
-    await page.route('**/calculate', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
-      await route.fulfill({ json: loanResponse });
-    });
+    await respondToCalculation(page, loanResponse);
     await startCalculation(page, 'simple');
     await answerAddress(page);
     await answerAmount(page, '年収');
@@ -33,6 +32,6 @@ test(
     const calculation = waitForCalculation(page);
     await answerChoice(page, '子どもの人数', 'いいえ');
     expectCalculationInput(await calculation, []);
-    await expectLoanResult(page);
+    await expectCalculationResult(page, () => expectLoanResult(page));
   }
 );

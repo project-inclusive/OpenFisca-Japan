@@ -1,7 +1,8 @@
 """契約テストの準備と、結果を `make test-report` に渡す記録。
 
 入力は `dashboard/contract/` の条件の表・世帯の JSON・変数の名前の一覧で、`make contract-households` が作る。
-`--contract-results` を付けると、組み合わせと名前ごとの結果を JSON に書く。
+計算の API のモックは `dashboard/src/mocks/calculate/` にある（読み方と比べ方は `calculate_mocks.py`）。
+`--contract-results` を付けると、組み合わせ・名前・モックごとの結果を JSON に書く。
 """
 
 import json
@@ -10,13 +11,19 @@ from pathlib import Path
 import pytest
 
 
-RESULTS = {"組み合わせ": {}, "変数の名前": {}}
+RESULTS = {"組み合わせ": {}, "変数の名前": {}, "モックの仕様": {}, "モックと本物": {}}
+# テストの引数の名前と、その結果を記録する種類。
+RESULT_GROUPS = {"case_id": "組み合わせ", "mock_file": "モックの仕様", "scenario": "モックと本物"}
+# テストが `record_details` で残す、場所つきの行（仕様に合わない点、本物との差）。
+DETAIL = "詳細"
 
 
 def pytest_addoption(parser):
-    """結果の書き出し先を受け取る。"""
+    """結果の書き出し先と、モックを本物の結果で書き直すかを受け取る。"""
     parser.addoption("--contract-results", default=None,
-                     help="組み合わせと変数の名前ごとの結果を書く JSON（make test-report が読む）")
+                     help="組み合わせ・変数の名前・モックごとの結果を書く JSON（make test-report が読む）")
+    parser.addoption("--update-calculate-mocks", action="store_true",
+                     help="dashboard/src/mocks/calculate/*.response.json を /calculate の結果で書き直す（make calculate-mocks）")
 
 
 @pytest.fixture(scope="session")
@@ -28,16 +35,31 @@ def tax_benefit_system():
 
 @pytest.fixture(scope="session")
 def client(tax_benefit_system):
-    """サーバーを起動せずに /calculate を呼ぶ、Web API のテスト用のクライアント。"""
+    """サーバーを起動せずに /calculate・/spec を呼ぶ、Web API のテスト用のクライアント。"""
     from openfisca_web_api.app import create_app
     return create_app(tax_benefit_system).test_client()
+
+
+@pytest.fixture(scope="session")
+def spec(client):
+    """`/spec` が返す OpenAPI の仕様（制度の定義から作られる）。"""
+    response = client.get("/spec")
+    assert response.status_code == 200, f"/spec が {response.status_code} を返した"
+    return response.get_json()
+
+
+@pytest.fixture
+def record_details(request):
+    """場所つきの行を、結果の JSON の `詳細` に残す関数。"""
+    return lambda lines: request.node.user_properties.append((DETAIL, list(lines)))
 
 
 def result_key(item):
     """結果を記録するテストなら、記録の種類と鍵を返す。"""
     params = getattr(getattr(item, "callspec", None), "params", {})
-    if "case_id" in params:
-        return "組み合わせ", params["case_id"]
+    for param, group in RESULT_GROUPS.items():
+        if param in params:
+            return group, params[param]
     if "entry" in params:
         return "変数の名前", params["entry"]["区分"] + "/" + params["entry"]["名前"]
     return None
@@ -56,7 +78,7 @@ def outcome_of(report):
 
 @pytest.hookimpl(hookwrapper=True)
 def pytest_runtest_makereport(item, call):
-    """準備・本体・後始末のうち、最初に成功でなかった段階の結果を残す。"""
+    """準備・本体・後始末のうち、最初に成功でなかった段階の結果を残す。テストが残した詳細の行も付ける。"""
     outcome = yield
     report = outcome.get_result()
     key = result_key(item)
@@ -67,6 +89,21 @@ def pytest_runtest_makereport(item, call):
     if previous is None or previous["結果"] == "passed":
         status, reason = outcome_of(report)
         RESULTS[group][name] = {"結果": status, "理由": reason}
+        details = [line for prop, lines in item.user_properties if prop == DETAIL for line in lines]
+        if details:
+            RESULTS[group][name][DETAIL] = details
+
+
+def pytest_terminal_summary(terminalreporter):
+    """モックが仕様に合わない点と本物との差を、既知の差も含めて場所つきで出す。"""
+    for group in ("モックの仕様", "モックと本物"):
+        found = {name: entry[DETAIL] for name, entry in sorted(RESULTS[group].items()) if entry.get(DETAIL)}
+        if found:
+            terminalreporter.section(group)
+            for name, lines in found.items():
+                terminalreporter.write_line(f"{name}（{RESULTS[group][name]['結果']}）")
+                for line in lines:
+                    terminalreporter.write_line(f"  {line}")
 
 
 def pytest_sessionfinish(session):
