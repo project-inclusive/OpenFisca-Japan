@@ -21,6 +21,9 @@ from tools.test_report.report import (
     classification_tags,
     collect,
     composition_lines,
+    CONTRACT_COLUMNS,
+    CONTRACT_RESULT,
+    CONTRACT_RUN,
     COVERAGE_COLUMNS,
     coverage_gaps,
     coverage_rows,
@@ -35,6 +38,7 @@ from tools.test_report.report import (
     layer_of,
     load_schema,
     main,
+    NAME_COLUMNS,
     NOTE_BEGIN,
     NOTE_COMMAND,
     NOTE_END,
@@ -43,6 +47,7 @@ from tools.test_report.report import (
     note_start,
     outcomes_by_test,
     playwright_tests,
+    read_contract,
     read_json,
     ref,
     render,
@@ -62,7 +67,8 @@ import yaml
 
 
 DETAIL_COLUMNS = {"tests.csv": CSV_COLUMNS, "cases.csv": CELL_COLUMNS, "transitions.csv": TRANSITION_COLUMNS,
-                  "representatives.csv": REPRESENTATIVE_COLUMNS, "coverage.csv": COVERAGE_COLUMNS, "targets.csv": TARGET_COLUMNS}
+                  "representatives.csv": REPRESENTATIVE_COLUMNS, "coverage.csv": COVERAGE_COLUMNS, "targets.csv": TARGET_COLUMNS,
+                  "contract.csv": CONTRACT_COLUMNS, "variable_names.csv": NAME_COLUMNS}
 SCOPE_NAMES = {"unit": "単体", "ui": "コンポーネント"}
 
 
@@ -172,6 +178,22 @@ def assert_csv_match_markdown(report, directory):
     stated = re.search(r"確かめる対象 ([\d,]+) のうち、([\d,]+) は構文と実装ファイルから取り出し、(?:([\d,]+) は構文で決まらない|手で定義した対象はない)", report)
     assert [prose_int(value or "0") for value in stated.groups()] == [len(targets), len(targets) - manual, manual]
     assert all(row["手動定義の理由"] for row in targets if row["抽出"] == "手動")
+
+    combinations, names = tables["contract.csv"], tables["variable_names.csv"]
+    stage = re.search(r"^\| 契約（[^|]*） \| — \| (\d+|未取得) \|$", report, re.M).group(1)
+    assert stage == ("未取得" if "条件の表なし" in report else str(len(combinations) + len(names)))
+    row = re.search(r"^\| 契約 \| ([^|]+) \|", report, re.M).group(1)
+    if any(item["結果"] for item in combinations) or any(item["照合"] for item in names):
+        done = [sum(item["結果"] == label for item in combinations) for label in ("成功", "失敗")]
+        known = sum(item["照合"] == "既知の食い違い" for item in names)
+        mismatched = sum(item["照合"] == "食い違い" for item in names) + known
+        assert row == (f"組み合わせ: 成功 {done[0]}・失敗 {done[1]} / {len(combinations)}、"
+                       f"変数の名前の食い違い: {mismatched}（うち既知 {known}） / {len(names)}")
+        assert (f"### 変数の名前の食い違い（{mismatched}）" in report) == bool(mismatched)
+        assert f"条件の表の組み合わせ {len(combinations):,} のうち {done[0]:,} は" in report
+    elif combinations:
+        assert row == f"組み合わせ {len(combinations)}・変数の名前 {len(names)}: 結果なし"
+        assert f"条件の表の組み合わせ {len(combinations):,} と変数の名前 {len(names):,} があるが、実行結果がない" in report
     return tables
 
 
@@ -383,6 +405,70 @@ def test_csv_files_match_markdown_summary(config, tmp_path):
     assert "基準の 80% を下回ったファイルは 2、単体とコンポーネントの両方で 0% のファイルは 1 である" in text
     assert "- 対象外のファイル: 1" in text
     assert "確かめる対象 2 のうち、1 は構文と実装ファイルから取り出し、1 は構文で決まらないため理由をつけて手で定義した（`template` 1）。" in text
+
+
+CONTRACT = {"cases": [{"id": "c01", "条件": {"モード": "かんたん見積もり", "居住地": "東京都渋谷区"}},
+                      {"id": "c02", "条件": {"モード": "くわしく見積もり", "居住地": "沖縄県那覇市"}},
+                      {"id": "c03", "条件": {"モード": "くわしく見積もり", "居住地": "東京都渋谷区"}}],
+            "names": [{"区分": "世帯員の入力", "名前": "収入"}, {"区分": "計算を頼む変数", "名前": "児童手当"},
+                      {"区分": "結果の画面（貸付制度）", "名前": "住宅入居費"}]}
+CONTRACT_RESULTS = {"組み合わせ": {"c01": {"結果": "passed", "理由": ""}, "c02": {"結果": "failed", "理由": "/calculate が 400 を返した"}},
+                    "変数の名前": {"世帯員の入力/収入": {"結果": "passed", "理由": ""},
+                              "計算を頼む変数/児童手当": {"結果": "failed", "理由": "制度の定義にない"},
+                              "結果の画面（貸付制度）/住宅入居費": {"結果": "xfailed", "理由": "答えを入力として送る"}}}
+
+
+def test_contract_section_shows_passed_combinations_and_mismatched_names(config, tmp_path):
+    """The contract section and its two CSV files agree; without results nothing is claimed to have passed."""
+    targets = {"template:age": {"group": "template", "source": "src/age.ts"}}  # noqa: FS003
+    tests = [{"file": "src/age.test.ts", "name": "age 0", "project": "unit", "stage": "unit", "line": 4, "tags": ["input:normal"]}]  # noqa: FS003
+    matrix, unclassified = build_matrix(tests, targets, config)
+    coverage = {scope: {"total": {key: dict(metric(90), total=10) for key in ("statements", "branches", "functions", "lines")}}
+                for scope in ("unit", "ui")}
+    texts = {}
+    for label, contract in (("なし", None), ("結果なし", dict(CONTRACT, results=None)), ("結果あり", dict(CONTRACT, results=CONTRACT_RESULTS))):
+        text = render(config, tests, targets, matrix, unclassified, {"unit": None}, coverage, {}, 80, None, None, None, contract)
+        for name, (columns, rows) in detail_tables(config, tests, targets, matrix, unclassified, {}, coverage, 80, None, None, contract).items():
+            write_csv(tmp_path / label / name, rows, columns)
+        texts[label] = (text, assert_csv_match_markdown(text, tmp_path / label))
+        assert sections(text)["契約"][0].endswith("。")
+        assert f"`{CONTRACT_RUN}`" in text.split("## 注記", 1)[1]
+    text, tables = texts["なし"]
+    assert "| 契約 | 条件の表なし |" in text and not tables["contract.csv"] and not tables["variable_names.csv"]
+    text, tables = texts["結果なし"]
+    assert f"実行結果がないため、通ったかは分からない。取り方は{ref('contract')}。" in text
+    assert [row["結果"] for row in tables["contract.csv"]] == ["", "", ""]
+    assert "### 変数の名前の食い違い" not in text
+    text, tables = texts["結果あり"]
+    assert [list(row.values()) for row in tables["contract.csv"]] == [
+        ["c01", "モード=かんたん見積もり; 居住地=東京都渋谷区", "成功"],
+        ["c02", "モード=くわしく見積もり; 居住地=沖縄県那覇市", "失敗"],
+        ["c03", "モード=くわしく見積もり; 居住地=東京都渋谷区", "未実行"]]
+    assert [list(row.values()) for row in tables["variable_names.csv"]] == [
+        ["世帯員の入力", "収入", "一致", ""], ["計算を頼む変数", "児童手当", "食い違い", "制度の定義にない"],
+        ["結果の画面（貸付制度）", "住宅入居費", "既知の食い違い", "答えを入力として送る"]]
+    assert "条件の表の組み合わせ 3 のうち 1 は、/calculate が受け付けて、計算を頼んだ変数をすべて返した（失敗 1・未実行 1）。" in text
+    assert "変数の名前 3 のうち、2 が食い違う（うち既知 1。「変数の名前の食い違い」の節）。" in text
+    assert "| 組み合わせ（世帯の JSON → /calculate） | 3 | 1 | 1 | 0 | 1 |" in text
+    assert "| 変数の名前の照合 | 3 | 1 | 1 | 1 | 0 |" in text
+    assert "- 計算を頼む変数 / 児童手当（食い違い）: 制度の定義にない" in text
+    assert "- 結果の画面（貸付制度） / 住宅入居費（既知の食い違い）: 答えを入力として送る" in text
+
+
+def test_contract_reads_the_committed_table_and_optional_results(tmp_path):
+    """The table and names come from dashboard/contract/; the results are optional; a missing table is not an error."""
+    contract = read_contract(BASE, tmp_path)
+    assert contract["results"] is None and contract["cases"] and contract["names"]
+    assert {case["id"] for case in contract["cases"]} == {path.stem for path in (BASE / "dashboard/contract/households").glob("*.json")}
+    (tmp_path / CONTRACT_RESULT).write_text(json.dumps(CONTRACT_RESULTS, ensure_ascii=False), encoding="utf-8")
+    assert read_contract(BASE, tmp_path)["results"] == CONTRACT_RESULTS
+    assert read_contract(tmp_path, tmp_path) is None
+    output = tmp_path / "frontend.md"
+    main(["--offline", "--input-dir", str(tmp_path), "--output", str(output), "--csv", str(tmp_path / "tests.csv")])
+    report = output.read_text(encoding="utf-8")
+    tables = assert_csv_match_markdown(report, tmp_path)
+    assert len(tables["contract.csv"]) == len(contract["cases"]) and len(tables["variable_names.csv"]) == len(contract["names"])
+    assert {row["結果"] for row in tables["contract.csv"]} == {"成功", "失敗", "未実行"}, "results are matched by the combination id"
 
 
 def sections(text):

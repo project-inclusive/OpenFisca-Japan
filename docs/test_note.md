@@ -95,8 +95,8 @@ cd dashboard && npx playwright test --config playwright.visual.config.ts --list
 
 ## 道具
 
-- **何があるか**: `tools/make_docs/test_make_docs.py`（制度ドキュメントの生成の、数の書式とパラメータの単位の警告）と、`tools/test_report/test_report.py`（フロントエンドのテストレポートの一覧・集計・CSV と、[フロントエンドのテストで保証していること](./frontend_test_note.md) の生成した区間）の pytest。
-- **どこまでか**: 68 件（`test_make_docs.py` 6 件・`test_report.py` 62 件）。`tools/make_tests`・`tools/dependency_graph`・`tools/municipalities_order` にテストはない。
+- **何があるか**: `tools/make_docs/test_make_docs.py`（制度ドキュメントの生成の、数の書式とパラメータの単位の警告）と、`tools/test_report/test_report.py`（フロントエンドのテストレポートの一覧・集計・契約の節・CSV と、[フロントエンドのテストで保証していること](./frontend_test_note.md) の生成した区間）の pytest。
+- **どこまでか**: 72 件（`test_make_docs.py` 6 件・`test_report.py` 66 件。2026 年 12 月 2 日の時点）。`tools/make_tests`・`tools/dependency_graph`・`tools/municipalities_order` にテストはない。
 - **流し方と CI**: 道具とそのテストを変えたときに、変えた人が `python -m pytest tools/make_docs tools/test_report` を手で流し、pull request の本文に結果を書く。この pytest は CI に入れないと決めている（CI の `make check-docs` は生成物とソースの差を確かめるもので、この pytest ではない）。`make install` で入る開発の依存（`jsonschema` など）が要る。
 
 ```bash
@@ -111,19 +111,34 @@ python -m pytest tools/make_docs tools/test_report --collect-only -q
 
 ## 契約テスト（フロントエンドとバックエンドの突き合わせ）
 
-- **何があるか**: ない。フロントエンドのテストは MSW の handler と `page.route` の固定の JSON で応答し、バックエンドのテストは YAML の世帯で計算するだけで、フロントエンドが送る世帯の JSON を使わない。どちらも相手の形を確かめない。
-- **どこまでか**: 0 件。`dashboard/src`・`dashboard/e2e`・`tools`・`.github` に、`/spec` やその `SituationInput`・`SituationOutput` を読むコードはない。
-- **流し方と CI**: ない。固定の応答と本物の API の差は、[開発ドキュメントの「計算 API の固定データと再記録」](./dev_note.md#計算-api-の固定データと再記録) の手順で人が確かめる。
+結合は、① 答え → 世帯の JSON（フロントエンドの単体テスト）、② 世帯の JSON → バックエンドが受け付けて計算する（契約テスト）、③ 計算 → 金額が正しい（バックエンドの YAML のテスト）、④ 応答 → 結果の画面（story と Browser Mode）の 4 つの段に分けて確かめる。この節は ② と、フロントエンドが使う変数の名前の照合を扱う。
+
+- **何があるか**:
+  - **条件の表**: `dashboard/contract/cases.json`。モード・世帯の型・人数・年齢・収入の帯・居住地・災害の状況・病気・障害の 8 つの条件の水準の組み合わせで、2 つの条件の水準の組で起こりうるものがどれも一度は出るように選んだもの（ペアワイズ）である。質問の流れで起こりえない組み合わせ（かんたん見積もりで年齢を聞く、など）は、理由とともに表に書いて除く。選び方は `dashboard/contract/conditions.ts` にある。
+  - **世帯の JSON**: `dashboard/contract/households/<ID>.json`。表の 1 行ごとに、画面と同じく質問の状態機械に回答を送り、結果の状態で `src/state/convert.ts` の `toOpenFiscaHousehold` を通して作る（手で書かない）。
+  - **変数の名前の一覧**: `dashboard/contract/variable_names.json`。`convert.ts` が世帯の JSON に書く名前（世帯員の入力・世帯の入力・計算を頼む変数）と、結果の画面が `src/config/app_config.json` の設定で読む名前（給付制度・貸付制度・該当制度）である。名前は、回答の代表をひとつずつ変えた変換から集めるため、表の組み合わせでは通らない分岐の名前も入る。
+  - **契約テスト**: `tests/contract/test_calculate.py`。各世帯の JSON を、サーバーを起動せずに `openfisca_web_api.app.create_app` の `/calculate` に送り、エラーにならないこと、同じ世帯員が返ること、値を null にして計算を頼んだ変数（結果の画面はこの中から読む）がすべて値つきで返ることを確かめる。金額の正しさは確かめない（③ が担う）。
+  - **変数の名前の照合**: `tests/contract/test_variable_names.py`。一覧の名前ごとに、制度の定義にあるか、置く場所（世帯員・世帯）と entity が合うか、結果の画面が読む変数を世帯の JSON で計算を頼んでいるか（該当制度は、フロントエンドで計算する制度でもよい）を確かめ、食い違えば失敗にする。いまわかっている食い違いは、理由をつけて `xfail`（strict）で記録する。
+- **どこまでか**（この節の数は **2026 年 12 月 2 日の時点**）: 条件の表は 32 の組み合わせで、起こりうる 2 つの条件の水準の組は 305 ある。2 つの条件の組で水準の組がもっとも多いもの（世帯の型 × 災害の状況の 20）より行を少なくはできない。照合する名前は 171（世帯員の入力 46・世帯の入力 12・計算を頼む変数 43・結果の画面の給付制度 19・貸付制度 10・該当制度 41）。pytest は 205 件（組み合わせ 32・名前 171・表とファイルの対応 1・既知の食い違いの一覧 1）で、204 件が通り、1 件が既知の食い違い（`xfail`）である。条件の表・世帯の JSON・名前の一覧を作り直して比べる Vitest は 37 件ある。
+- **流し方と CI**: CI では流れない。リポジトリのルートで次を手で流す。契約テストの結果は `make test-report` の「契約」の節に、通した組み合わせと名前の食い違いとして出る（`contract.csv`・`variable_names.csv`）。
 
 ```bash
-# 何も出なければ、/spec と突き合わせるコードはない
-grep -rlE '/spec([^A-Za-z0-9_]|$)|SituationInput|SituationOutput' dashboard/src dashboard/e2e tools .github
+# 条件の表・convert.ts・質問の状態機械・結果の画面の設定を変えたら、作り直してコミットする
+make contract-households
+# 作り直した結果がコミットしたものと同じかを確かめる（違えば失敗する）
+make check-contract-households
+# 世帯の JSON を /calculate に送り、変数の名前を照合する（結果は tmp/test-report/contract.results.json）
+make test-contract
+# 件数
+python -m pytest tests/contract --collect-only -q
 ```
 
-残っていること（まだない突き合わせ）:
+残っていること:
 
-1. **フロントエンドが送る世帯の JSON と API。** `dashboard/src/state/convert.ts` が作る世帯の JSON（固定データは `dashboard/src/mocks/calculate/*.request.json`）を、本物の API の `/calculate` が受け付けるか。
-2. **モックの応答の形と `/spec`。** `dashboard/src/mocks/calculate/*.response.json` と `dashboard/src/mocks/handlers.ts` の応答の形が、`/spec` の `SituationInput`・`SituationOutput` と合うか。
-3. **フロントエンドが使う変数の名前と制度の定義。** フロントエンドが送る・読む変数の名前が、`openfisca_japan/variables/` の制度の定義にあるか。
+1. **既知の食い違いが 1 つある。** 貸付制度の `住宅入居費` は、「家を借りたいですか？」の答え（true・false）をこの名前の値として送るため、OpenFisca の式で計算されず、送った値がそのまま返る。結果の画面はこの値を金額として読む。
+2. **3 つ以上の条件の組と、表にない回答は送っていない。** 条件の表は 2 つの条件の組までを網羅する。妊娠・HIV・手帳の種類などの回答で書かれる名前は照合するが、その回答の世帯の JSON を `/calculate` が受け付けるかは確かめていない。
+3. **モックの応答の形と `/spec`。** `dashboard/src/mocks/calculate/*.response.json` と `dashboard/src/mocks/handlers.ts` の応答の形が、`/spec` の `SituationInput`・`SituationOutput` と合うかを確かめるコードはない。固定の応答と本物の API の差は、[開発ドキュメントの「計算 API の固定データと再記録」](./dev_note.md#計算-api-の固定データと再記録) の手順で人が確かめる。
+4. **E2E は本物のバックエンドで流せない。** E2E は `page.route` で `/calculate` に固定の JSON を返し、CI もバックエンドを起動しない。
+5. **CI で流れない。** `make check-contract-households` と `make test-contract` は手で流す。
 
-詳しい文書: フロントエンドから見た影響は [保証していないこと・既知の制約](./frontend_test_note.md#保証していないこと既知の制約) の「API の形」にある。
+詳しい文書: フロントエンドから見た影響は [保証していないこと・既知の制約](./frontend_test_note.md#保証していないこと既知の制約) の「API の形」にあり、レポートの「契約」の節と CSV の読み方は [`tools/test_report/README.md`](https://github.com/project-inclusive/OpenFisca-Japan/blob/main/tools/test_report/README.md) にある。

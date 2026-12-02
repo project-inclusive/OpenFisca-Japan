@@ -279,7 +279,7 @@ def coverage_gaps(coverage, config, threshold):
     return low, zero
 
 
-NOTE_KEYS = ("listing", "results", "cases", "composition", "graph", "trace", "coverage", "threshold", "targets", "csv")
+NOTE_KEYS = ("listing", "results", "cases", "composition", "graph", "trace", "coverage", "threshold", "targets", "csv", "contract")
 
 
 def ref(key):
@@ -447,6 +447,102 @@ def transition_lines(machine, trace):
     return lines + [""]
 
 
+# The contract inputs are committed under dashboard/contract/; `make test-contract` writes the results.
+CONTRACT_DIRECTORY = "dashboard/contract"
+CONTRACT_RESULT = "contract.results.json"
+CONTRACT_RUN = "make test-contract"
+CONTRACT_COLUMNS = ["ID", "条件", "結果"]
+NAME_COLUMNS = ["区分", "名前", "照合", "理由"]
+CONTRACT_OUTCOMES = {"passed": "成功", "failed": "失敗", "xfailed": "既知の失敗", "skipped": "スキップ"}
+NAME_OUTCOMES = {"passed": "一致", "failed": "食い違い", "xfailed": "既知の食い違い", "skipped": "スキップ"}
+CONTRACT_STAGE = "契約（世帯の JSON → /calculate・変数の名前）"
+
+
+def read_contract(root, directory):
+    """The condition table and the name list, with the optional results; None when the table is missing."""
+    table = read_json(root / CONTRACT_DIRECTORY / "cases.json")
+    names = read_json(root / CONTRACT_DIRECTORY / "variable_names.json")
+    if table is None or names is None:
+        return None
+    return {"cases": table["組み合わせ"], "names": names["照合する名前"], "results": read_json(directory / CONTRACT_RESULT)}
+
+
+def contract_outcome(results, group, key, labels):
+    """Empty without results, 未実行 for an entry the run did not report, otherwise the label of its outcome."""
+    if results is None:
+        return "", ""
+    entry = results.get(group, {}).get(key)
+    if entry is None:
+        return "未実行", ""
+    return labels.get(entry["結果"], entry["結果"]), entry.get("理由", "")
+
+
+def contract_rows(contract):
+    """One row per combination in the table order; the conditions are `名前=水準` joined like other multi-value cells."""
+    if contract is None:
+        return []
+    return [[case["id"], CSV_SEPARATOR.join(f"{name}={level}" for name, level in case["条件"].items()),
+             contract_outcome(contract["results"], "組み合わせ", case["id"], CONTRACT_OUTCOMES)[0]]
+            for case in contract["cases"]]
+
+
+def name_rows(contract):
+    """One row per checked name in the list order, with the reason of a mismatch."""
+    if contract is None:
+        return []
+    return [[entry["区分"], entry["名前"],
+             *contract_outcome(contract["results"], "変数の名前", entry["区分"] + "/" + entry["名前"], NAME_OUTCOMES)]
+            for entry in contract["names"]]
+
+
+def contract_summary(contract):
+    """The value of the contract row in the summary table."""
+    if contract is None:
+        return "条件の表なし"
+    cases, names = contract_rows(contract), name_rows(contract)
+    if contract["results"] is None:
+        return f"組み合わせ {len(cases)}・変数の名前 {len(names)}: 結果なし"
+    done = Counter(row[2] for row in cases)
+    checked = Counter(row[2] for row in names)
+    return (f"組み合わせ: 成功 {done['成功']}・失敗 {done['失敗']} / {len(cases)}、"
+            f"変数の名前の食い違い: {checked['食い違い'] + checked['既知の食い違い']}（うち既知 {checked['既知の食い違い']}） / {len(names)}")
+
+
+def contract_lines(contract):
+    """The contract section: which combinations passed, and the names that disagree with the definitions."""
+    lines = ["## 契約", ""]
+    if contract is None:
+        return lines + [f"条件の表（`{CONTRACT_DIRECTORY}/cases.json`）がないため、契約は数えていない。", ""]
+    cases, names = contract_rows(contract), name_rows(contract)
+    if contract["results"] is None:
+        lines += [f"条件の表の組み合わせ {number(len(cases))} と変数の名前 {number(len(names))} があるが、実行結果がないため、通ったかは分からない。"
+                  f"取り方は{ref('contract')}。組み合わせごとの条件は `contract.csv`、照合する名前は `variable_names.csv` にある。", ""]
+        return lines
+    done = Counter(row[2] for row in cases)
+    checked = Counter(row[2] for row in names)
+    others = [(label, done[label]) for label in ("失敗", "既知の失敗", "スキップ", "未実行") if done[label]]
+    sentence = f"条件の表の組み合わせ {number(len(cases))} のうち {number(done['成功'])} は、/calculate が受け付けて、計算を頼んだ変数をすべて返した"
+    sentence += ("（" + "・".join(f"{label} {number(count)}" for label, count in others) + "）。") if others else "。"
+    mismatched = [row for row in names if row[2] in ("食い違い", "既知の食い違い")]
+    if mismatched:
+        sentence += (f"変数の名前 {number(len(names))} のうち、{number(len(mismatched))} が食い違う"
+                     f"（うち既知 {number(checked['既知の食い違い'])}。「変数の名前の食い違い」の節）。")
+    else:
+        sentence += f"変数の名前 {number(len(names))} に、食い違うものはない。"
+    if checked["未実行"]:
+        sentence += f"照合の結果がない名前が {number(checked['未実行'])} ある。"
+    lines += [sentence + f"組み合わせごとの結果は `contract.csv`、名前ごとの照合は `variable_names.csv` にある（作り方は{ref('contract')}）。", "",
+              "| 契約 | 件数 | 成功・一致 | 失敗・食い違い | 既知 | 未実行 |", "| --- | ---: | ---: | ---: | ---: | ---: |",
+              f"| 組み合わせ（世帯の JSON → /calculate） | {len(cases)} | {done['成功']} | {done['失敗']} | {done['既知の失敗']} | {done['未実行']} |",
+              f"| 変数の名前の照合 | {len(names)} | {checked['一致']} | {checked['食い違い']} | {checked['既知の食い違い']} | {checked['未実行']} |", ""]
+    if mismatched:
+        lines += [f"### 変数の名前の食い違い（{len(mismatched)}）", "",
+                  "次の名前は、制度の定義・置く場所・計算の頼み方のどれかが食い違う。既知のものは、直したらテストの既知の一覧から消す。", ""]
+        lines += [f"- {escape(row[0] + ' / ' + row[1])}（{row[2]}）: {escape(row[3])}" for row in mismatched]
+        lines.append("")
+    return lines
+
+
 def bindings_for(test, config, targets):
     """Use explicit file/name rules, current-question titles, and runner projects."""
     assigned = set()
@@ -562,6 +658,8 @@ CSV_GUIDE = [
     ("representatives.csv", "代表回答を決めた質問 1 つ", "`質問` で探し、`代表回答（JSON）` を読む。"),
     ("coverage.csv", "ファイル×段階（unit・ui）", "`基準未満の指標` が空でない行に絞る（網羅率が低いファイル）。`段階` を絞り `Branches` を昇順に並べる。`両方で0%` を「はい」に絞る。"),
     ("targets.csv", "対象 1 つ", "`抽出` を「手動」に絞り `手動定義の理由` を読む。`グループ` で絞る。"),
+    ("contract.csv", "契約の条件の表の組み合わせ 1 つ", "`結果` を「失敗」に絞る。`条件` を「指定の値を含む」で `モード=くわしく見積もり` などに絞る。"),
+    ("variable_names.csv", "照合した変数の名前 1 つ", "`照合` を「食い違い」「既知の食い違い」に絞り `理由` を読む。`区分` で絞る。"),
 ]
 METRIC_NAMES = {"statements": "文", "branches": "分岐", "functions": "関数", "lines": "行"}
 RESULT_LABELS = {"failed": "失敗", "skipped": "スキップ", "unexecuted": "未実行"}
@@ -639,7 +737,7 @@ CASE_DEFINITION = ("確認ケースは、確かめる対象 × 観点 × 条件�
                    "1 つの確認ケースを複数のテストが確かめることも、1 つのテストが複数の確認ケースを確かめることもある。")
 
 
-def summary_lines(config, tests, matrix, unclassified, statuses, coverage, problems, threshold, machine, trace):
+def summary_lines(config, tests, matrix, unclassified, statuses, coverage, problems, threshold, machine, trace, contract=None):
     """The conclusion first, then the counts a reader needs; each row names the section and CSV that hold the details."""
     unknown = ("未分類のテストは 0 件である。" if not unclassified else
                f"未分類のテストが {number(len(unclassified))} 件あり、分類が要る（「不足しているテスト」の節）。")
@@ -653,6 +751,9 @@ def summary_lines(config, tests, matrix, unclassified, statuses, coverage, probl
         if stage["id"] == "e2e":
             for project in stage["projects"]:
                 lines.append(f"| E2E / {project} | — | {sum(t['project'] == project for t in rows)} |")
+    # The contract stage counts the table's combinations and the checked names, not runner list entries.
+    lines.append(f"| {CONTRACT_STAGE} | — | " + ("未取得" if contract is None else
+                 str(len(contract["cases"]) + len(contract["names"]))) + " |")
     gaps = Counter(cell.split(":")[0] for (_, cell), evidence in matrix.items() if cell_state(evidence) == GAP)
     by_view = "・".join(f"{view} {gaps[view]}" for view in config["viewpoints"])
     names = stage_names(config)
@@ -677,7 +778,8 @@ def summary_lines(config, tests, matrix, unclassified, statuses, coverage, probl
               f"| テストの実行結果 | {'、'.join(results)} | 「テストの状況」の節、`tests.csv` の `結果` |",
               f"| 網羅率の全体（Statements / Branches / Functions / Lines） | {'、'.join(totals)} | 「網羅率」の節、`coverage.csv` |",
               f"| 網羅率が基準（{threshold:g}%）を下回ったファイル | {below} | 「網羅率」の節、`coverage.csv` の `基準未満の指標` |",
-              f"| 状態機械の遷移 | {transitions} | 「状態機械の分かれ道」の節、`transitions.csv` |"]
+              f"| 状態機械の遷移 | {transitions} | 「状態機械の分かれ道」の節、`transitions.csv` |",
+              f"| 契約 | {contract_summary(contract)} | 「契約」の節、`contract.csv`・`variable_names.csv` |"]
     return lines
 
 
@@ -753,6 +855,13 @@ def notes(config, targets, threshold):
         "csv": ["CSV はどれも BOM 付きの UTF-8 で、この文書と同じディレクトリに出る。表計算のソフトで開き、「データ」→「フィルター」で絞る。"
                 "1 つのセルに複数の値があるときは、テストと遷移の一覧は改行、観点・条件・対象は `; ` で区切る。"
                 "行は決まった順に並ぶ。列の意味と行の順は `tools/test_report/README.md` にある。"],
+        "contract": [f"契約の組み合わせは `{CONTRACT_DIRECTORY}/cases.json` の条件の表で、2 つの条件の水準の組で起こりうるものがどれも一度は出るように選んだもの（ペアワイズ）である。"
+                     f"世帯の JSON（`{CONTRACT_DIRECTORY}/households/`）は、画面と同じ質問の状態機械と変換のコードで作る（`make contract-households`）。"
+                     "組み合わせは、サーバーを起動せずに OpenFisca の /calculate に送り、エラーにならないことと、計算を頼んだ変数がすべて値つきで返ることを確かめる。金額の正しさは確かめない。"
+                     f"変数の名前（`{CONTRACT_DIRECTORY}/variable_names.json`）は、制度の定義にあるか、置く場所（世帯員・世帯）と entity が合うか、結果の画面が読む変数を計算を頼んでいるかを照合する。"
+                     "「既知の失敗」「既知の食い違い」は、理由をつけて失敗を記録したもの（pytest の xfail）である。"
+                     f"実行結果は次のコマンドで `tmp/test-report/{CONTRACT_RESULT}` に書き（`--input-dir` を変える場合は同じディレクトリへ移す）、そのあと `make test-report` を流す。",
+                     f"   - 契約: `{CONTRACT_RUN}`"],
     }
     lines = ["## 注記", ""]
     for index, key in enumerate(NOTE_KEYS, 1):
@@ -761,13 +870,14 @@ def notes(config, targets, threshold):
     return lines
 
 
-def render(config, tests, targets, matrix, unclassified, statuses, coverage, problems, threshold, source=None, machine=None, trace=None):
+def render(config, tests, targets, matrix, unclassified, statuses, coverage, problems, threshold, source=None, machine=None, trace=None,
+           contract=None):
     """Render the conclusions and counts as Markdown; per-row details are written to the CSV files."""
-    tables = detail_tables(config, tests, targets, matrix, unclassified, {}, coverage, threshold, machine, trace)
+    tables = detail_tables(config, tests, targets, matrix, unclassified, {}, coverage, threshold, machine, trace, contract)
     lines = ["# フロントエンドのテストレポート", "",
-             "この文書は、テストの件数と結果、不足の候補、網羅率、状態機械の遷移の通過をまとめる。"
+             "この文書は、テストの件数と結果、不足の候補、網羅率、状態機械の遷移の通過、フロントエンドとバックエンドの契約をまとめる。"
              "1 行ずつの詳細は同じディレクトリの CSV にあり（「詳細の CSV」の節）、作り方と読み方の注意は最後の「注記」にある。", ""]
-    lines += summary_lines(config, tests, matrix, unclassified, statuses, coverage, problems, threshold, machine, trace)
+    lines += summary_lines(config, tests, matrix, unclassified, statuses, coverage, problems, threshold, machine, trace, contract)
     lines += [""] + composition_lines(config, tests, source, problems)
     cells = list(matrix.items())
     views = state_counts(cells, lambda target, cell: cell.split(":")[0])
@@ -794,6 +904,7 @@ def render(config, tests, targets, matrix, unclassified, statuses, coverage, pro
                 str(counts[key]) for key in ("passed", "failed", "skipped", "unexecuted", "suite_errors")) + " |")
         lines.append("")
     lines += transition_lines(machine, trace)
+    lines += contract_lines(contract)
     judged = coverage_judgements(coverage, config, threshold)
     lines += ["## 網羅率", "", "".join(coverage_sentences(config, coverage, judged, threshold)), ""]
     measured = [scope for scope in ("unit", "ui") if coverage.get(scope) is not None]
@@ -907,7 +1018,7 @@ def target_rows(targets):
             for target, row in sorted(targets.items())]
 
 
-def detail_tables(config, tests, targets, matrix, unclassified, outcomes, coverage, threshold, machine, trace):
+def detail_tables(config, tests, targets, matrix, unclassified, outcomes, coverage, threshold, machine, trace, contract=None):
     """All CSV files by name, as (columns, rows); the Markdown counts are taken from the same inputs."""
     return {
         "tests.csv": (CSV_COLUMNS, csv_rows(tests, matrix, unclassified, outcomes, stage_ids(config))),
@@ -916,6 +1027,8 @@ def detail_tables(config, tests, targets, matrix, unclassified, outcomes, covera
         "representatives.csv": (REPRESENTATIVE_COLUMNS, representative_rows(machine)),
         "coverage.csv": (COVERAGE_COLUMNS, coverage_csv_rows(coverage, config, threshold)),
         "targets.csv": (TARGET_COLUMNS, target_rows(targets)),
+        "contract.csv": (CONTRACT_COLUMNS, contract_rows(contract)),
+        "variable_names.csv": (NAME_COLUMNS, name_rows(contract)),
     }
 
 
@@ -1131,11 +1244,13 @@ def main(argv=None):
     machine = json.loads(subprocess.check_output(["node", "tools/test_report/machine_graph.cjs"], cwd=root, text=True))
     trace = read_traces(directory / TRACE_DIRECTORY)
     matrix, unclassified = build_matrix(tests, targets, config)
+    contract = read_contract(root, directory)
     output = root / args.output
     output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(render(config, tests, targets, matrix, unclassified, statuses, coverage, problems, args.low_coverage, source, machine, trace), encoding="utf-8")
+    output.write_text(render(config, tests, targets, matrix, unclassified, statuses, coverage, problems, args.low_coverage, source, machine, trace,
+                             contract), encoding="utf-8")
     table = root / args.csv
-    tables = detail_tables(config, tests, targets, matrix, unclassified, outcomes, coverage, args.low_coverage, machine, trace)
+    tables = detail_tables(config, tests, targets, matrix, unclassified, outcomes, coverage, args.low_coverage, machine, trace, contract)
     display_path = output.relative_to(root) if output.is_relative_to(root) else output
     sys.stdout.write(f"{display_path}: {len(tests)} tests; {len(targets)} targets; {len(problems)} unavailable lists\n")
     for name, (columns, rows) in tables.items():

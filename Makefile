@@ -103,3 +103,18 @@ encode-jananese-filename:
 # Lists tests without running their bodies. Optional existing JSON results are read separately.
 test-report:
 	python tools/test_report/report.py $(TEST_REPORT_ARGS)
+
+.PHONY: contract-households check-contract-households test-contract
+contract-households:
+	@# 契約テストの条件の表から、フロントエンドの状態機械と変換のコード（src/state/convert.ts）で
+	@# 世帯の JSON と変数の名前の一覧を作り直し、dashboard/contract/ に書く。生成物はコミットする。
+	cd dashboard && npx vitest run --config vitest.contract.config.mts --update
+
+check-contract-households:
+	@# 作り直した結果が、コミットした dashboard/contract/ のファイルと同じかを確かめる（ないファイルも失敗にする）。
+	cd dashboard && CI=true npx vitest run --config vitest.contract.config.mts
+
+test-contract:
+	@# dashboard/contract/ の世帯の JSON を、サーバーを起動せずに OpenFisca の /calculate に送り、
+	@# 変数の名前を制度の定義と照合する。結果は make test-report の「契約」の節が読む。
+	python -m pytest tests/contract --maxfail=0 --no-showlocals --contract-results tmp/test-report/contract.results.json
