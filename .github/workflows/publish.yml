@@ -21,13 +21,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.0
         with:
-          python-version: 3.11.6 # Matches test_backend.yml
+          version: "0.12.0" # Matches test_backend.yml
 
-      - name: Install specific pip version
-        run: pip install --upgrade pip==25.0.1 # Matches test_backend.yml
+      - name: Set up Python
+        run: uv python install # Matches test_backend.yml (.python-version)
 
       - name: Build package
         run: make build # Matches test_backend.yml
