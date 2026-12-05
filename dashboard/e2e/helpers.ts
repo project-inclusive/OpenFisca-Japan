@@ -1,6 +1,33 @@
 import { expect, Page, Request } from '@playwright/test';
 import { calculationDate } from '../src/mocks/calculateFixtures';
 
+// E2E_REAL_BACKEND=1 sends /calculate to the backend the build points at
+// (http://localhost:50000 unless VITE_BRANCH is set) instead of a fixed response.
+// Amounts are then not asserted; the result screen must show at least one programme.
+export const realBackend = process.env.E2E_REAL_BACKEND === '1';
+const realResultTimeout = 30_000;
+
+export async function respondToCalculation(page: Page, response: object) {
+  if (realBackend) return;
+  await page.route('**/calculate', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await route.fulfill({ json: response });
+  });
+}
+
+// Runs the amount assertions for the fixed response, or the real-backend check.
+export async function expectCalculationResult(
+  page: Page,
+  expectFixedResult: () => Promise<void>
+) {
+  if (!realBackend) return expectFixedResult();
+  await expect(page).toHaveURL(/\/result$/, { timeout: realResultTimeout });
+  await expect(page.getByText('見積もり結果', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: /万円/ }).first()).toBeVisible({
+    timeout: realResultTimeout,
+  });
+}
+
 const modes = {
   simple: {
     entry: (page: Page) => page.getByTestId('calculate-simple-button'),
@@ -89,16 +116,21 @@ export function expectCalculationInput(request: Request, children: string[]) {
   });
 }
 
-export async function expectLoanResult(page: Page) {
+// 生活支援費 differs by mock: 15 万円 in loan-only.response.json, 20 万円 in
+// both.response.json (amounts floored to 0.1 万円).
+export async function expectLoanResult(
+  page: Page,
+  livingSupport = '生活支援費 ~15 万円/月'
+) {
   await expect(page).toHaveURL(/\/result$/);
   await expect(page.getByText('見積もり結果', { exact: true })).toBeVisible();
   await expect(
     page.getByText('借りられる可能性のあるお金', { exact: true })
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: '生活支援費 ~15 万円/月', exact: true })
+    page.getByRole('button', { name: livingSupport, exact: true })
   ).toBeVisible();
   await expect(
-    page.getByRole('button', { name: '緊急小口資金 ~20 万円', exact: true })
+    page.getByRole('button', { name: '緊急小口資金 ~10 万円', exact: true })
   ).toBeVisible();
 }

@@ -439,27 +439,24 @@ Vitest の `src/testSetup.ts` から node 用の `src/mocks/server.ts` を起動
 描画には質問テンプレートと共通の `TestProviders` を使い、結果・エラー画面では `src/mocks/resultTestUtils.tsx` で Router と固定日の Recoil 状態を加える。API hook の単体テストだけは jsdom と node 用 MSW を使う。
 
 `dashboard/src/mocks/calculate/` に、4 ケースそれぞれの POST 本文（`*.request.json`）と応答（`*.response.json`）を置く。
-日付は `2026-01-15` に固定し、依頼する計算結果はリクエスト側で `null` にする。応答は現時点では画面が読む形に合わせた手作りのデータであり、実 API の記録や制度の適格性・金額の根拠ではない。
+日付は `2026-01-15` に固定し、依頼する計算結果はリクエスト側で `null` にする。応答は、`*.request.json` を本物の `/calculate` に送った結果から `make calculate-mocks` で作ったデータである（2026 年 12 月 2 日の時点で、4 組とも本物と同じ）。制度の適格性・金額の正しさの根拠ではない（金額の正しさはバックエンドの YAML のテストが確かめる）。
 給付は月額の確定値と最小〜最大、貸付は月額と一時金、対象なしはすべて 0 とし、世帯員・居住地などの入力を応答にも残している。
 
-実 API との差を確認するときは、リポジトリのルートから次を実行する。`curl --fail-with-body` が失敗した場合は応答を採用せず、API のログを調べる。
+固定データは、リポジトリのルートの make の target で、サーバーを起動せずに OpenFisca の Web API（`create_app`）に照らす。どれも `make install` 済みの環境で流す。
 
 ```bash
-docker compose up -d openfisca
-mkdir -p tmp/calculate-recordings
-for scenario in benefit-only loan-only both none; do
-  curl --fail-with-body --silent --show-error \
-    -X POST http://localhost:50000/calculate \
-    -H 'Content-Type: application/json' \
-    --data-binary "@dashboard/src/mocks/calculate/${scenario}.request.json" \
-    --output "tmp/calculate-recordings/${scenario}.response.json" || break
-done
+# 仕様だけ: 8 つの JSON を /spec の SituationInput・SituationOutput と照らす（/calculate は呼ばない）
+make check-calculate-mocks-spec
+# 仕様と本物: そのうえで *.request.json を /calculate に送り、*.response.json との差を場所と値つきで出す（書き直さない）
+make check-calculate-mocks
+# 本物の結果で *.response.json を書き直す
+make calculate-mocks
 ```
 
-4 件すべてが成功したら、`tmp/calculate-recordings/` の JSON と同名の固定応答を比較する。
-`世帯一覧.世帯1` の日付付きの金額（`児童手当`、`児童扶養手当_最小`・`児童扶養手当_最大`、`生活支援費`、`緊急小口資金`）、`世帯員`、居住地、配列の形を確認する。
-手作りの応答と違う場合は、差分と実行した API の版を記録して別途修正する。実応答が同じ表示ケースになるとは限らないため、期待する表示を確認せずに固定データへ上書きしない。
-固定データを更新した場合は `dashboard` で `npm run test`、`npx vitest run --config vitest.browser.config.mts`、`npm run build`、`npm run lint`、`npm run pretty:check` を実行する。
+`make check-calculate-mocks` は本物との差を失敗にする。制度の変更などで本物の結果が変わったら `make calculate-mocks` で書き直し、`dashboard` で `npm run test`、`npm run test:ui`、`npm run build`、`npm run test:e2e`、`npm run lint`、`npm run pretty:check` を流して、金額を含むボタンの名前の期待値（E2E・story・Browser Mode）と、見た目の比較の期待値（`e2e/visual/docker.sh`）を直す。
+ボタンの金額は、結果の画面と同じく円を 0.1 万円で切り捨てて求める（例: 46,680 円 → `4.6 万円/月`、最小と最大が違えば `1.1~4.6 万円/月`、貸付は `~10 万円` の形）。
+書き直すと表示のケースが変わることがある。`both` の児童扶養手当は最小と最大が同じため幅のある表示が出ず、幅のある表示は結果の詳細の story が自前のデータで確かめる。
+すぐに作り直せない差だけは、`tests/contract/test_calculate_mocks_real.py` の `KNOWN` に理由つきで記録する（差があっても失敗にせず、差がなくなると失敗して知らせる）。
 
 #### 一問一答の状態追加
 

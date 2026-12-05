@@ -40,7 +40,7 @@
 | 見た目の比較 | `e2e/visual/screens.spec.ts` | 固定した Docker 環境の Chromium で、13 画面 × 2 幅の画像と ARIA スナップショットを比べる |
 
 単体の段階は `unit` project、story と Browser Mode は `vitest.browser.config.mts` の `storybook`・`browser` projects、E2E は `playwright.config.ts`、見た目の比較は `playwright.visual.config.ts` で動く。
-API の応答は、単体・story・Browser Mode では MSW 2 の共通 handler（`src/mocks/handlers.ts`）、E2E と見た目の比較では `page.route` などで固定の JSON に置き換える。どの層も本物のバックエンドにはつながない。
+API の応答は、単体・story・Browser Mode では MSW 2 の共通 handler（`src/mocks/handlers.ts`）、E2E と見た目の比較では `page.route` などで固定の JSON に置き換える。E2E を `E2E_REAL_BACKEND=1` で流したときのほかは、どの層も本物のバックエンドにはつながない。
 
 ## 機能ごとに保証していること
 
@@ -217,7 +217,7 @@ python tools/test_report/report.py --write-test-note
 テストがすべて通っても、本番では次のことが起こりうる。
 
 1. **給付・貸付の金額と、制度を受けられるかの判定が間違っている。** フロントエンドのテストはモックの応答で表示を確かめるだけであり、計算はバックエンドのテストに任せている。
-2. **本物の API と形が食い違い、結果が出ない・誤って出る。** 送る世帯 JSON と応答の形を、本物の API と突き合わせる自動のテスト（契約テスト）はない。
+2. **本物の API と形が食い違い、結果が出ない・誤って出る。** 契約テストは、条件の表の組み合わせから作った世帯 JSON を本物の計算に送り、変数の名前を制度の定義と照合し、モックを `/spec` の仕様と本物の計算の結果に照らすが、表にない回答の世帯 JSON は本物の API と突き合わせていない。通しの操作を本物のバックエンドで流す切り替えはあるが、CI では流さない。既知の食い違いも 1 つある。
 3. **地震被災者支援のモードで、家族のいる世帯の通しの操作が壊れる。** このモードの E2E は、家族のいない世帯の 1 つの回答経路しか通さない。
 4. **実機の端末と OS の IME で、入力が崩れる・確定できない。** 端末は jsdom で UA を与え、IME はイベントを作って確かめているだけである。
 5. **a11y の違反がある。** 自動の検査は違反を警告として報告するだけで、テストは失敗しない。
@@ -225,8 +225,8 @@ python tools/test_report/report.py --write-test-note
 
 それぞれの根拠は次のとおりである。ここに書くのは、テストのファイルと設定、`viewpoints.yaml` から確かめられる事実だけである。
 
-- **金額と判定**: 結果のテストの応答は `src/mocks/calculate/*.response.json` の手作りのデータであり、`src/mocks/calculateFixtures.ts` は「表示のための固定データで、記録でも適格性の主張でもない」としている。`test_descriptions` の結果のファイルは、いずれも「制度を受けられるかの判定」「実制度計算」を確かめていないことに挙げる。制度の計算はリポジトリの `openfisca_japan/tests` の YAML のテスト（`make test`）で確かめる。
-- **API の形**: 単体・story・Browser Mode は `src/testSetup.ts` の `onUnhandledRequest: 'error'` で本物の通信を止め、MSW の handler で応答する。E2E と見た目の比較は `page.route` で `/calculate` への POST に固定の JSON を返す（`e2e/SimpleCalculation.spec.ts`・`e2e/DetailedCalculation.spec.ts`・`e2e/DisasterCalculation.spec.ts`・`e2e/visual/screens.spec.ts`）。`src/hooks/calculate.test.tsx` も「実バックエンド」「全環境の送信先」を、`src/state/convert.test.ts` も「バックエンドによる受理」を確かめていない。固定の応答と本物の API の差は、開発ドキュメントの「計算 API の固定データと再記録」の手順で人が確かめる。
+- **金額と判定**: 結果のテストの応答は `src/mocks/calculate/*.response.json` の固定のデータであり、`src/mocks/calculateFixtures.ts` は「本物の `/calculate` から記録した固定データで、適格性の主張ではない」としている。4 組の応答は、リポジトリのルートの `make calculate-mocks` で本物の計算の結果から作り、`tests/contract/test_calculate_mocks_real.py` が本物と同じであることを確かめる（2026 年 12 月 2 日の時点で既知の差は 0）。金額を含むボタンの名前の期待値は、この応答の円を結果の画面と同じく 0.1 万円で切り捨てたものである。`test_descriptions` の結果のファイルは、いずれも「制度を受けられるかの判定」「実制度計算」を確かめていないことに挙げる。制度の計算はリポジトリの `openfisca_japan/tests` の YAML のテスト（`make test`）で確かめる。
+- **API の形**: 単体・story・Browser Mode は `src/testSetup.ts` の `onUnhandledRequest: 'error'` で本物の通信を止め、MSW の handler で応答する。E2E と見た目の比較は `page.route` で `/calculate` への POST に固定の JSON を返す（`e2e/SimpleCalculation.spec.ts`・`e2e/DetailedCalculation.spec.ts`・`e2e/DisasterCalculation.spec.ts`・`e2e/visual/screens.spec.ts`）。E2E は `E2E_REAL_BACKEND=1` を付けたときだけ横取りせずに本物のバックエンドへ送り、金額は確かめずに結果の画面に制度が 1 つ以上出ることを確かめる（`e2e/helpers.ts`。流し方は `tools/test_report/README.md`）。CI はこの切り替えを使わず、バックエンドも起動しない。`src/hooks/calculate.test.tsx` も「実バックエンド」「全環境の送信先」を、`src/state/convert.test.ts` も「バックエンドによる受理」を確かめていない。バックエンドによる受理は、リポジトリのルートの契約テスト（`make test-contract`）が、`dashboard/contract/cases.json` の組み合わせ（2 つの条件の組までを網羅するペアワイズ）の世帯 JSON について確かめる。同じテストは、`src/state/convert.ts` が書く名前と結果の画面が読む名前を制度の定義と照合し、貸付制度の `住宅入居費` を、答えの true・false を値として送るため計算されない既知の食い違いとして記録している。同じ `make test-contract` は、MSW の handler・`page.route` が返す `src/mocks/calculate/*.json` を `/spec` の `SituationInput`・`SituationOutput` に照らし、`*.request.json` を本物の `/calculate` に送った結果と `*.response.json` を比べる。契約テストは、push と pull request のたびに CI で流れる。全体は [テストの全体の状況と残っていること](./test_note.md#契約テストフロントエンドとバックエンドの突き合わせ) の「契約テスト」の節にある。
 - **地震被災者支援のモード**: `e2e/DisasterCalculation.spec.ts` は、同意から、住宅被害があり家族のいない世帯の回答、送信した被害の項目、モックの結果とモードの表示までを 5 つの設定で通す。配偶者・子ども・親と、災害で亡くなった方・生計維持者の質問は通さず、その `does_not_verify` に挙げている。部分としては、`src/components/questions/question.browser.test.tsx` が最後の質問から結果へ移ること、`src/App.browser.test.tsx` が画面を直接開いて始めること、`e2e/visual/screens.spec.ts` が最初の質問の見た目を確かめている。
 - **実機と IME**: `src/components/questions/template/questionTemplates.device.test.tsx` は jsdom で 8 種の UA を与え、IME は変換中のイベントで確かめる。その `does_not_verify` は「実ブラウザー・実端末と OS の IME」である。E2E の 5 つの設定も Playwright の端末の模倣であり、実機ではない。
 - **a11y**: `.storybook/preview.ts` は `a11y: { test: 'todo' }` とし、違反を警告として報告する。キーボード操作とフォーカスは Browser Mode と story で確かめるが、手動の支援技術による確認はしていない（`errors.stories.tsx`・`questionTemplates.stories.tsx` の `does_not_verify`）。
