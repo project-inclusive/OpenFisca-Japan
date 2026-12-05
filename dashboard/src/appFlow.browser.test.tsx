@@ -258,9 +258,8 @@ describe('going back and answering again', () => {
     }
   );
 
-  // Known defect: the question screen keeps its finished state and sends the
-  // user straight back to the result, so the answer cannot be changed.
-  it.fails(
+  // Going back with the browser reopens the last question, not the result.
+  it(
     'changes an answer after going back from the result with the browser',
     { timeout, tags: ['transition:back', 'display:present'] },
     async () => {
@@ -275,9 +274,8 @@ describe('going back and answering again', () => {
     }
   );
 
-  // Known defect: after a result, choosing a mode again does not restart the
-  // questions, so the new estimate shows the previous result again.
-  it.fails(
+  // Choosing a mode again after a result restarts the questions.
+  it(
     'starts a new estimate from the home button after a result',
     { timeout, tags: ['transition:forward', 'display:present'] },
     async () => {
