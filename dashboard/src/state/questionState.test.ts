@@ -6533,3 +6533,55 @@ test('最初の質問に戻り別の見積もりモードを設定できる', ()
     '地震被災者支援制度見積もり'
   );
 });
+
+test('結果のあとに最初の質問に戻り、履歴を空にして回答を残す', () => {
+  const actor = createActor(questionStateMachine);
+  actor.start();
+  actor.send({
+    type: '見積もりモード',
+    value: {
+      type: 'Selection',
+      selection: 'かんたん見積もり',
+    },
+  });
+  actor.send({ type: 'next' });
+  actor.send({
+    type: '寝泊まりしている地域',
+    value: {
+      type: 'Address',
+      prefecure: '東京都',
+      municipality: '渋谷区',
+    },
+  });
+  actor.send({ type: 'next' });
+  actor.send({
+    type: '年収',
+    value: { type: 'AmountOfMoney', selection: 0, unit: '万円' },
+  });
+  actor.send({ type: 'next' });
+  actor.send({
+    type: '配偶者はいますか？',
+    value: { type: 'Boolean', selection: false },
+  });
+  actor.send({ type: 'next' });
+  actor.send({
+    type: '子どもの人数',
+    value: { type: 'PersonNum', selection: 0 },
+  });
+  actor.send({ type: 'next' });
+  expect(actor.getSnapshot().value).toBe('result');
+
+  actor.send({ type: 'reset' });
+
+  const { value, context } = actor.getSnapshot();
+  expect(value).toBe('見積もりモード');
+  expect(context.histories).toEqual([]);
+  expect(context.currentMember).toEqual({ relationship: 'あなた', index: 0 });
+  expect(context.見積もりモード.あなた[0].selection).toBe('かんたん見積もり');
+  expect(context.寝泊まりしている地域.あなた[0]).toEqual({
+    type: 'Address',
+    prefecure: '東京都',
+    municipality: '渋谷区',
+  });
+  expect(context.子どもの人数.あなた[0].selection).toBe(0);
+});

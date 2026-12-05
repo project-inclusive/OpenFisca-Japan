@@ -1437,6 +1437,10 @@ export const questionStateMachine = setup({
         back: {
           target: 'history',
         },
+        // 結果のあとに見積もりモードを選び直したときに使用される
+        reset: {
+          target: 'reset',
+        },
       },
     },
     // 質問対象の世帯員を切り替えるためのダミーの状態
@@ -1580,7 +1584,9 @@ export const questionStateMachine = setup({
         target: '見積もりモード',
       },
       // 状態を抜ける際に必ず実行
+      // NOTE: 回答は消さずに残し、前の回の質問へ戻らないよう履歴だけを空にする
       exit: assign({
+        histories: (): QuestionHistory[] => [],
         currentMember: () => {
           return {
             relationship: 'あなた',

@@ -38,7 +38,7 @@ import { SelectionQuestionTemplate } from './template/selectionQuestionTemplate'
 import { YesNoQuestionTemplate } from './template/yesNoQuestionTemplate';
 import { useNavigate } from 'react-router-dom';
 import { toFrontendHousehold, toOpenFiscaHousehold } from '../../state/convert';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { AgeQuestionTemplate } from './template/ageQuestionTemplate';
 import { AmountOfMoneyQuestionTemplate } from './template/amountOfMoneyQuestionTemplate';
 import { MultipleSelectionQuestionTemplate } from './template/multipleSelectionQuestionTemplate';
@@ -309,10 +309,28 @@ export const Question = ({
     setShowsValidationError(false);
   }, [state.value, state.context.currentMember]);
 
+  // 直前に見た状態。null は、この画面を開いてからまだ状態を見ていないことを表す
+  // NOTE: StrictModeでeffectが2回実行されてもrefは保持されるため、
+  // 2回目は直前の状態が "result" となりbackを重ねて送らない
+  const previousStateValue = useRef<typeof state.value | null>(null);
+
   useEffect(() => {
-    // すべての質問に回答し "result" に到達したら見積もり結果へ遷移
+    const previous = previousStateValue.current;
+    previousStateValue.current = state.value;
+    if (state.value !== 'result') {
+      return;
+    }
+
+    // 結果の画面からブラウザーで戻るなど、"result" のまま質問の画面を開いた場合は
+    // 最後の質問へ戻し、答え直せるようにする
+    if (previous === null) {
+      send({ type: 'back' });
+      return;
+    }
+
+    // すべての質問に回答し "result" に移ったときだけ見積もり結果へ遷移
     // HACK: navigateを実行するためuseEffect内で非同期処理
-    if (state.value === 'result') {
+    if (previous !== 'result') {
       // 回答結果からバックエンドへ送信するhousehold形式へ変換
       const updatedHousehold = toOpenFiscaHousehold({
         context: state.context,
