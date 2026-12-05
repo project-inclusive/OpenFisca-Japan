@@ -51,7 +51,7 @@ devcontainer exec --workspace-folder . bash
 | ファイル | 役割 |
 | --- | --- |
 | `devcontainer.json` | Dev Container の本体設定（ビルド方法・ポート・マウント・環境変数・VS Code 拡張／設定・features）。 |
-| `Dockerfile` | ベースイメージと OS パッケージ・Python ツールのインストール、非 root ユーザー `user` の作成、`make install`（editable install）によるバックエンドのセットアップ。`make build` は実行しない（[ホットリロード](#バックエンドのホットリロードeditable-install)参照）。 |
+| `Dockerfile` | ベースイメージと OS パッケージ・uv のインストール、非 root ユーザー `user` の作成、`make install`（uv による editable install。仮想環境は `/opt/venv`）によるバックエンドのセットアップ。`make build` は実行しない（[ホットリロード](#バックエンドのホットリロードeditable-install)参照）。 |
 | `post-create.sh` | コンテナ作成時（初回）に一度だけ実行。AI CLI のディレクトリ準備、バックエンドのワークスペースに対する editable install、Claude Code・Codex CLI と `gh copilot` のインストール、tmux 設定のシンボリックリンク作成。 |
 | `post-start.sh` | コンテナ起動のたびに実行。永続化ボリュームがリセットされた場合に備え、AI CLI のディレクトリ権限を再設定。 |
 | `prepare-agent-dirs.sh` | `post-create.sh` / `post-start.sh` から共通で呼ばれ、`~/.claude` `~/.codex` `~/.copilot` `~/.config/git` の作成・所有権・権限を整える。 |
@@ -97,17 +97,21 @@ devcontainer exec --workspace-folder . bash
 
 ### バックエンドのホットリロード（editable install）
 
-バックエンド（`openfisca_japan`）は **editable install**（`make install` = `pip install -e .`）で
+バックエンド（`openfisca_japan`）は uv の仮想環境（`/opt/venv`）に **editable install**（`make install` = `uv sync --locked`）で
 インストールされており、ソースを編集すればそのまま `make test` / API サーバーに反映される。
 
+- 仮想環境はワークスペースの外の `/opt/venv` に置いている（`Dockerfile` の `UV_PROJECT_ENVIRONMENT`）。
+  ワークスペースはホストからの bind mount のため、その中の `.venv` はホスト側と共有されてしまうため。
+  `/opt/venv/bin` は `PATH` に入っているので、`openfisca` などはそのまま実行できる。
 - `Dockerfile` では `make install` のみを行い、**`make build` は実行しない**。
-  `make build` は wheel を作って `pip install --force-reinstall` するため、editable install が
+  `make build` は wheel を作って仮想環境に入れ直すため、editable install が
   ビルド時点のコードのコピーで上書きされ、ソースを編集しても反映されなくなる。
 - `Dockerfile` 内の `make install` が指すのはビルドコンテキストのコピー（`/app`）なので、
   `post-create.sh` でワークスペース（`/workspaces/OpenFisca-Japan`）に対して `make install` をやり直している。
+  - `/opt/venv` は `user` の所有にしてあるので `sudo` は不要（付けると `UV_PROJECT_ENVIRONMENT` が引き継がれない）。
   - `openfisca` はコンソールスクリプトのためカレントディレクトリが `sys.path` に入らない。
     そのためワークスペース上でコマンドを実行しても、editable install を入れ直さないと
-    `site-packages` 側の `/app` のコピーが import されてしまう。
+    `/app` のコピーが import されてしまう。
 - API サーバーをソース監視付きで起動するには `make serve-dev` を使う（詳細は[開発ドキュメント](./dev_note)）。
 - 現在どこから import されているかは、リポジトリ外で確認する
   （リポジトリ内で実行するとカレントディレクトリが優先され、常に正常に見えてしまう）。
@@ -115,21 +119,10 @@ devcontainer exec --workspace-folder . bash
   ```bash
   (cd /tmp && python -c "import openfisca_japan; print(openfisca_japan.__file__)")
   # 正常: /workspaces/OpenFisca-Japan/openfisca_japan/__init__.py
-  # 異常: ~/.local/... または /usr/local/... 配下（コピーを見ている）
+  # 異常: /opt/venv/lib/python3.11/site-packages/... または /app/... 配下（コピーを見ている）
   ```
 
-- **`make build` を実行してしまった場合**（特に `sudo` を付けずに実行した場合）は、以下で戻す。
-
-  ```bash
-  pip uninstall -y openfisca-japan  # sudo を付けない。~/.local 側のコピーを消す
-  sudo make install                 # システム側を editable install に戻す
-  ```
-
-  `sudo` なしの `make build` が厄介なのは、`/usr/local/lib/python3.11/site-packages` が
-  `user` から書けないため **pip が自動的に `--user`（`~/.local/...`）へフォールバック**する点。
-  user site は `sys.path` 上でシステム側より**先**に来るので、ビルド時点のコピーが
-  システム側の editable install を覆い隠してしまう。
-  この状態では `sudo make install` を実行しても解消しないため、先に user site 側を消す必要がある。
+- **`make build` を実行してしまった場合**は、`make install` を実行すれば editable install に戻る。
 
 ### コンテナの常駐と停止（`shutdownAction`）
 

@@ -1,4 +1,4 @@
 #! /usr/bin/env bash
 
-git tag $(python setup.py --version)
+git tag $(uv version --short)
 git push --tags  # update the repository version

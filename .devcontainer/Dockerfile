@@ -21,9 +21,19 @@ RUN sed -i 's/^# *ja_JP.UTF-8 UTF-8/ja_JP.UTF-8 UTF-8/' /etc/locale.gen \
 # Docker CLI をインストール（ホストの docker.sock 経由で使う: docker-from-docker）
 RUN curl -fsSL https://get.docker.com | sh
 
-# Python のフォーマッタ / リンタをインストール
-RUN pip install --no-cache-dir --upgrade pip setuptools \
-    && pip install --no-cache-dir autopep8 flake8
+# Python の依存は uv で管理する（pyproject.toml / uv.lock）。
+# フォーマッタ / リンタ（autopep8 / flake8 / ruff など）も dev 依存グループとして仮想環境に入る。
+COPY --from=ghcr.io/astral-sh/uv:0.12.0 /uv /uvx /bin/
+
+# 仮想環境はワークスペースの外（/opt/venv）に作る。ワークスペースはホストからの bind mount のため、
+# その中の .venv はホスト側（OS が違う可能性がある）と共有されてしまう。
+# PATH に入れておき、ターミナルから `openfisca` などをそのまま実行できるようにする。
+ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
+    UV_LINK_MODE=copy \
+    UV_COMPILE_BYTECODE=1 \
+    UV_PYTHON_DOWNLOADS=never \
+    VIRTUAL_ENV=/opt/venv \
+    PATH=/opt/venv/bin:$PATH
 
 # リポジトリを /app にコピーしてバックエンドをセットアップ
 WORKDIR /app
@@ -32,7 +42,7 @@ COPY . /app
 # 依存インストール（テストが動く状態にする）。
 # ここでの editable install はビルドコンテキストのコピー(/app)を指すため、実際の
 # ワークスペース(${containerWorkspaceFolder})に対しては post-create.sh で入れ直す。
-# `make build`（wheel 化 + --force-reinstall）は実行しない。実行すると editable install が
+# `make build`（wheel 化して入れ直す）は実行しない。実行すると editable install が
 # ビルド時点のコードのコピーで上書きされ、ソースを編集しても `openfisca test` /
 # `make serve-dev` に反映されなくなる。
 RUN make install
@@ -41,8 +51,9 @@ RUN make install
 EXPOSE 30000
 EXPOSE 50000
 
-# 非 root の作業ユーザー user を作成（devcontainer.json の remoteUser=user に対応）
-RUN useradd -m -s /bin/bash user
+# 非 root の作業ユーザー user を作成（devcontainer.json の remoteUser=user に対応）。
+# post-create.sh で user のまま（sudo なしで）editable install し直せるよう、仮想環境の所有者にする。
+RUN useradd -m -s /bin/bash user && chown -R user:user /opt/venv
 
 # Backspace キーは端末によって BS(^H) を送るものと DEL(^?) を送るものがある。
 # tty の erase 文字に依存せず両方効くよう、readline(bash 等)で双方を

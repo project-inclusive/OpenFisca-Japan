@@ -15,8 +15,10 @@ bash "${SCRIPT_DIR}/prepare-agent-dirs.sh"
 # `make test` / `make serve-dev` にコード変更が反映されない。
 # （openfisca コマンドはコンソールスクリプトなので cwd が sys.path に入らず、
 #   カレントディレクトリがワークスペースでも site-packages 側が import される）
+# 仮想環境(/opt/venv)は user の所有なので sudo は付けない
+# （sudo だと環境変数 UV_PROJECT_ENVIRONMENT が引き継がれず、別の仮想環境に入ってしまう）。
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
-sudo make -C "${REPO_ROOT}" install
+make -C "${REPO_ROOT}" install
 
 # Claude Code をインストール（公式の推奨方法であるネイティブインストーラ。
 # 失敗時は npm パッケージにフォールバック）。

@@ -4,3 +4,7 @@
 .pylintrc
 .vscode
 dashboard
+.venv
+build
+dist
+*.egg-info
