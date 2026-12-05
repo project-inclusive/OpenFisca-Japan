@@ -116,7 +116,7 @@ check-contract-households:
 
 test-contract:
 	@# dashboard/contract/ の世帯の JSON を、サーバーを起動せずに OpenFisca の /calculate に送り、
-	@# 変数の名前を制度の定義と照合する。結果は make test-report の「契約」の節が読む。
+	@# 世帯の JSON とその応答を /spec の仕様に照らし、変数の名前を制度の定義と照合する。結果は make test-report の「契約」の節が読む。
 	python -m pytest tests/contract --maxfail=0 --no-showlocals --contract-results tmp/test-report/contract.results.json
 
 .PHONY: check-calculate-mocks-spec check-calculate-mocks calculate-mocks

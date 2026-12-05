@@ -3,7 +3,8 @@
 モックは `*.request.json`（送る世帯）と `*.response.json`（返す結果）の組で、story・Browser Mode の MSW の
 handler（`src/mocks/handlers.ts`）と、E2E・見た目の比較の `page.route` が、どれもこのファイルを返す。
 
-- 仕様: `create_app` の `/spec`（OpenAPI）の `SituationInput`・`SituationOutput` で、組の両方を確かめる。
+- 仕様: `create_app` の `/spec`（OpenAPI）の `SituationInput`・`SituationOutput` で、組の両方を確かめる
+  （契約テストの世帯の JSON とその応答も、同じ `schema_problems` で確かめる）。
 - 本物: `*.request.json` を `create_app` の `/calculate` に送り、返った結果と `*.response.json` を比べる。
 """
 
@@ -80,13 +81,21 @@ def problem_of(error):
     return f"{location(error.absolute_path)}: {error.message}"
 
 
+def schema_problems(spec, kind, data):
+    """送るもの（request）・返すもの（response）の JSON が仕様に合わない点を、場所の順に返す。合えば空にする。
+
+    契約テストの世帯の JSON とその応答も、この関数で確かめる。
+    """
+    errors = validator(spec, kind).iter_errors(data)
+    return sorted(problem_of(error) for error in errors)
+
+
 def spec_problems(spec, name, data):
     """モックのファイルが仕様に合わない点を、場所の順に返す。合えば空にする。"""
     kind = kind_of(name)
     if kind is None:
         return [f"{name}: ファイル名が `<組>.request.json`・`<組>.response.json` の形でない"]
-    errors = validator(spec, kind).iter_errors(data)
-    return sorted(problem_of(error) for error in errors)
+    return schema_problems(spec, kind, data)
 
 
 def plain(value):
