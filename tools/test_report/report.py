@@ -458,6 +458,10 @@ CONTRACT_OUTCOMES = {"passed": "成功", "failed": "失敗", "xfailed": "既知�
 CASE_SPEC = "組み合わせの仕様"
 SPEC_OUTCOMES = {"passed": "合う", "failed": "合わない", "xfailed": "既知の不一致", "skipped": "スキップ"}
 SPEC_DIFFERING = ("合わない", "既知の不一致")
+# Households made by replacing one answer at a time (dashboard/contract/answers.json), checked like the combinations.
+ANSWER_GROUP = "答えの差し替え"
+ANSWER_SPEC = "答えの差し替えの仕様"
+ANSWER_COLUMNS = ["ID", "起点", "差し替え", "結果", "仕様", "仕様の理由", "仕様の詳細"]
 NAME_OUTCOMES = {"passed": "一致", "failed": "食い違い", "xfailed": "既知の食い違い", "skipped": "スキップ"}
 CONTRACT_STAGE = "契約（世帯の JSON → /calculate・仕様、変数の名前、モック）"
 # The calculate API mocks returned by MSW and page.route; the same `make test-contract` checks them.
@@ -477,13 +481,17 @@ def read_mocks(root):
 
 
 def read_contract(root, directory):
-    """The condition table, the name list and the mocks, with the optional results; None when the table is missing."""
+    """The condition table, the replaced answers, the name list and the mocks, with the optional results.
+
+    None when the table is missing; the replaced answers are empty when their list is missing.
+    """
     table = read_json(root / CONTRACT_DIRECTORY / "cases.json")
     names = read_json(root / CONTRACT_DIRECTORY / "variable_names.json")
     if table is None or names is None:
         return None
-    return {"cases": table["組み合わせ"], "names": names["照合する名前"], "mocks": read_mocks(root),
-            "results": read_json(directory / CONTRACT_RESULT)}
+    answers = read_json(root / CONTRACT_DIRECTORY / "answers.json") or {}
+    return {"cases": table["組み合わせ"], "answers": answers.get("世帯", []), "unreached": answers.get("着かない質問", []),
+            "names": names["照合する名前"], "mocks": read_mocks(root), "results": read_json(directory / CONTRACT_RESULT)}
 
 
 def contract_outcome(results, group, key, labels):
@@ -506,10 +514,35 @@ def contract_rows(contract):
     rows = []
     for case in contract["cases"]:
         spec, reason = contract_outcome(contract["results"], CASE_SPEC, case["id"], SPEC_OUTCOMES)
-        details = ((contract["results"] or {}).get(CASE_SPEC, {}).get(case["id"]) or {}).get("詳細", [])
         rows.append([case["id"], CSV_SEPARATOR.join(f"{name}={level}" for name, level in case["条件"].items()),
                      contract_outcome(contract["results"], "組み合わせ", case["id"], CONTRACT_OUTCOMES)[0],
-                     spec, reason, "\n".join(details)])
+                     spec, reason, contract_details(contract, CASE_SPEC, case["id"])])
+    return rows
+
+
+def contract_details(contract, group, key):
+    """The located lines a test recorded for the key, one per line."""
+    return "\n".join(((contract["results"] or {}).get(group, {}).get(key) or {}).get("詳細", []))
+
+
+def replaced(answer):
+    """The replaced answers of a household, as `何番目 質問（世帯員）=答え` without the answer type."""
+    return CSV_SEPARATOR.join(
+        f"{step['何番目']}番目 {step['質問']}（{step['世帯員']}）="
+        + json.dumps({key: value for key, value in step["答え"].items() if key != "type"}, ensure_ascii=False)
+        for step in answer["差し替え"])
+
+
+def answer_rows(contract):
+    """One row per household with replaced answers in the list order, with the /calculate and /spec results."""
+    if contract is None:
+        return []
+    rows = []
+    for answer in contract.get("answers", []):
+        spec, reason = contract_outcome(contract["results"], ANSWER_SPEC, answer["id"], SPEC_OUTCOMES)
+        rows.append([answer["id"], answer["起点"], replaced(answer),
+                     contract_outcome(contract["results"], ANSWER_GROUP, answer["id"], CONTRACT_OUTCOMES)[0],
+                     spec, reason, contract_details(contract, ANSWER_SPEC, answer["id"])])
     return rows
 
 
@@ -532,8 +565,7 @@ def mock_rows(contract):
     rows = []
     for group, key, shown in keys:
         label, reason = contract_outcome(contract["results"], group, key, MOCK_OUTCOMES[group])
-        details = ((contract["results"] or {}).get(group, {}).get(key) or {}).get("詳細", [])
-        rows.append([shown, MOCK_CHECKS[group], label, reason, "\n".join(details)])
+        rows.append([shown, MOCK_CHECKS[group], label, reason, contract_details(contract, group, key)])
     return rows
 
 
@@ -548,15 +580,22 @@ def contract_summary(contract):
     """The value of the contract row in the summary table."""
     if contract is None:
         return "条件の表なし"
-    cases, names = contract_rows(contract), name_rows(contract)
+    cases, answers, names = contract_rows(contract), answer_rows(contract), name_rows(contract)
+    unreached = len(contract.get("unreached", []))
     if contract["results"] is None:
-        return f"組み合わせ {len(cases)}・変数の名前 {len(names)}・モック {len(mock_rows(contract))}: 結果なし"
+        return (f"組み合わせ {len(cases)}・答えの差し替え {len(answers)}（着かない質問 {unreached}）・"
+                f"変数の名前 {len(names)}・モック {len(mock_rows(contract))}: 結果なし")
     done = Counter(row[2] for row in cases)
     matched = Counter(row[3] for row in cases)
+    answered = Counter(row[3] for row in answers)
+    answer_spec = Counter(row[4] for row in answers)
     checked = Counter(row[2] for row in names)
     (files, spec), (scenarios, real) = mock_counts(contract).values()
     return (f"組み合わせ: 成功 {done['成功']}・失敗 {done['失敗']} / {len(cases)}、"
             f"世帯の JSON・応答が仕様に合わない: {matched['合わない'] + matched['既知の不一致']}（うち既知 {matched['既知の不一致']}） / {len(cases)}、"
+            f"答えの差し替え: 成功 {answered['成功']}・失敗 {answered['失敗']} / {len(answers)}、"
+            f"仕様に合わない: {answer_spec['合わない'] + answer_spec['既知の不一致']}（うち既知 {answer_spec['既知の不一致']}） / {len(answers)}、"
+            f"着かない質問: {unreached}、"
             f"変数の名前の食い違い: {checked['食い違い'] + checked['既知の食い違い']}（うち既知 {checked['既知の食い違い']}） / {len(names)}、"
             f"モックが仕様に合わない: {spec['合わない']} / {files}、"
             f"モックと本物の差: {real['差あり'] + real['既知の差']}（うち既知 {real['既知の差']}） / {scenarios}")
@@ -568,10 +607,15 @@ def contract_lines(contract):
     if contract is None:
         return lines + [f"条件の表（`{CONTRACT_DIRECTORY}/cases.json`）がないため、契約は数えていない。", ""]
     cases, names, mocks = contract_rows(contract), name_rows(contract), mock_rows(contract)
+    answers, unreached = answer_rows(contract), contract.get("unreached", [])
+    reach = (f"どの流れからも着かない質問が {number(len(unreached))} ある（" + "、".join(escape(key) for key in unreached) + "）。"
+             if unreached else "どの流れからも着かない質問はない。")
     if contract["results"] is None:
-        lines += [f"条件の表の組み合わせ {number(len(cases))} と変数の名前 {number(len(names))}、モックの確かめ {number(len(mocks))} があるが、"
-                  f"実行結果がないため、通ったかは分からない。取り方は{ref('contract')}。"
-                  "組み合わせごとの条件は `contract.csv`、照合する名前は `variable_names.csv`、モックは `calculate_mocks.csv` にある。", ""]
+        lines += [f"条件の表の組み合わせ {number(len(cases))} と答えを差し替えた世帯の JSON {number(len(answers))}、"
+                  f"変数の名前 {number(len(names))}、モックの確かめ {number(len(mocks))} があるが、"
+                  f"実行結果がないため、通ったかは分からない。取り方は{ref('contract')}。{reach}"
+                  "組み合わせごとの条件は `contract.csv`、答えの差し替えは `contract_answers.csv`、照合する名前は `variable_names.csv`、"
+                  "モックは `calculate_mocks.csv` にある。", ""]
         return lines
     done = Counter(row[2] for row in cases)
     checked = Counter(row[2] for row in names)
@@ -594,11 +638,21 @@ def contract_lines(contract):
     lines += [sentence + f"組み合わせごとの結果は `contract.csv`、名前ごとの照合は `variable_names.csv` にある（作り方は{ref('contract')}）。", "",
               "| 契約 | 件数 | 成功・一致 | 失敗・食い違い | 既知 | 未実行 |", "| --- | ---: | ---: | ---: | ---: | ---: |",
               f"| 組み合わせ（世帯の JSON → /calculate） | {len(cases)} | {done['成功']} | {done['失敗']} | {done['既知の失敗']} | {done['未実行']} |",
-              f"| 世帯の JSON・応答の仕様（/spec の OpenAPI） | {len(cases)} | {matched['合う']} | {matched['合わない']} | {matched['既知の不一致']} | {matched['未実行']} |",
+              f"| 世帯の JSON・応答の仕様（/spec の OpenAPI） | {len(cases)} | {matched['合う']} | {matched['合わない']} | {matched['既知の不一致']} | {matched['未実行']} |"]
+    answered = Counter(row[3] for row in answers)
+    answer_spec = Counter(row[4] for row in answers)
+    lines += [f"| 答えの差し替え（世帯の JSON → /calculate） | {len(answers)} | {answered['成功']} | {answered['失敗']} | {answered['既知の失敗']} | {answered['未実行']} |",
+              f"| 答えの差し替えの仕様（/spec の OpenAPI） | {len(answers)} | {answer_spec['合う']} | {answer_spec['合わない']} | {answer_spec['既知の不一致']} | {answer_spec['未実行']} |",
               f"| 変数の名前の照合 | {len(names)} | {checked['一致']} | {checked['食い違い']} | {checked['既知の食い違い']} | {checked['未実行']} |"]
     (files, spec), (scenarios, real) = mock_counts(contract).values()
     lines += [f"| モックの仕様（/spec の OpenAPI） | {files} | {spec['合う']} | {spec['合わない']} | {spec['既知の不一致']} | {spec['未実行']} |",
               f"| モックと本物（/calculate） | {scenarios} | {real['一致']} | {real['差あり']} | {real['既知の差']} | {real['未実行']} |", ""]
+    answer_others = [(label, answered[label]) for label in ("失敗", "既知の失敗", "スキップ", "未実行") if answered[label]]
+    lines += [f"質問の答えを 1 つずつ差し替えた世帯の JSON {number(len(answers))} のうち {number(answered['成功'])} は、/calculate が受け付けて、計算を頼んだ変数をすべて返した"
+              + ("（" + "・".join(f"{label} {number(count)}" for label, count in answer_others) + "）" if answer_others else "")
+              + f"。`/spec` の仕様に合わないものは {number(answer_spec['合わない'] + answer_spec['既知の不一致'])}"
+              f"（うち既知 {number(answer_spec['既知の不一致'])}）である。{reach}"
+              "世帯ごとの差し替えた答えと結果は `contract_answers.csv` にある。", ""]
     if mocks:
         lines += [f"計算の API のモック（`{MOCK_DIRECTORY}/`）{number(files)} ファイルのうち {number(spec['合う'])} が `/spec` の仕様に合い、"
                   f"{number(scenarios)} 組のうち {number(real['一致'])} の応答が本物の /calculate の結果と同じである。"
@@ -610,6 +664,15 @@ def contract_lines(contract):
         for row in unmatched:
             lines.append(f"- {escape(row[0])}（{row[3]}）" + (f": {escape(row[4])}" if row[4] else ""))
             lines += [f"  - {escape(line)}" for line in row[5].split("\n") if line]
+        lines.append("")
+    # Known mismatches of the replaced answers are only counted (they repeat the combinations' known ones); the rest are listed.
+    failing = [row for row in answers if row[3] == "失敗" or row[4] == "合わない"]
+    if failing:
+        lines += [f"### 答えを差し替えた世帯の JSON の失敗（{len(failing)}）", "",
+                  "次の世帯の JSON は、/calculate が受け付けないか、送るものか応答が `/spec` の仕様に合わない（既知の不一致は除く）。", ""]
+        for row in failing:
+            lines.append(f"- {escape(row[0])}（起点 {escape(row[1])}、結果 {row[3]}、仕様 {row[4]}）: {escape(row[2])}")
+            lines += [f"  - {escape(line)}" for line in row[6].split("\n") if line]
         lines.append("")
     if mismatched:
         lines += [f"### 変数の名前の食い違い（{len(mismatched)}）", "",
@@ -745,6 +808,8 @@ CSV_GUIDE = [
     ("targets.csv", "対象 1 つ", "`抽出` を「手動」に絞り `手動定義の理由` を読む。`グループ` で絞る。"),
     ("contract.csv", "契約の条件の表の組み合わせ 1 つ",
      "`結果` を「失敗」に絞る。`仕様` を「合わない」「既知の不一致」に絞り `仕様の詳細` を読む。`条件` を「指定の値を含む」で `モード=くわしく見積もり` などに絞る。"),
+    ("contract_answers.csv", "質問の答えを差し替えた世帯の JSON 1 つ",
+     "`結果` を「失敗」に絞る。`仕様` を「合わない」に絞り `仕様の詳細` を読む。`差し替え` を「指定の値を含む」で質問の名前に絞る。"),
     ("variable_names.csv", "照合した変数の名前 1 つ", "`照合` を「食い違い」「既知の食い違い」に絞り `理由` を読む。`区分` で絞る。"),
     ("calculate_mocks.csv", "モックのファイル×確かめ（仕様・本物）1 つ", "`結果` を「合わない」「差あり」「既知の差」に絞り `詳細` を読む。`確かめ` で絞る。"),
 ]
@@ -838,10 +903,10 @@ def summary_lines(config, tests, matrix, unclassified, statuses, coverage, probl
         if stage["id"] == "e2e":
             for project in stage["projects"]:
                 lines.append(f"| E2E / {project} | — | {sum(t['project'] == project for t in rows)} |")
-    # The contract stage counts the table's combinations twice (/calculate and /spec), the checked names and the mock checks,
-    # not runner list entries.
+    # The contract stage counts the table's combinations and the replaced answers twice (/calculate and /spec), the checked names
+    # and the mock checks, not runner list entries.
     lines.append(f"| {CONTRACT_STAGE} | — | " + ("未取得" if contract is None else
-                 str(2 * len(contract["cases"]) + len(contract["names"]) + len(mock_rows(contract)))) + " |")
+                 str(2 * (len(contract["cases"]) + len(answer_rows(contract))) + len(contract["names"]) + len(mock_rows(contract)))) + " |")
     gaps = Counter(cell.split(":")[0] for (_, cell), evidence in matrix.items() if cell_state(evidence) == GAP)
     by_view = "・".join(f"{view} {gaps[view]}" for view in config["viewpoints"])
     names = stage_names(config)
@@ -867,7 +932,7 @@ def summary_lines(config, tests, matrix, unclassified, statuses, coverage, probl
               f"| 網羅率の全体（Statements / Branches / Functions / Lines） | {'、'.join(totals)} | 「網羅率」の節、`coverage.csv` |",
               f"| 網羅率が基準（{threshold:g}%）を下回ったファイル | {below} | 「網羅率」の節、`coverage.csv` の `基準未満の指標` |",
               f"| 状態機械の遷移 | {transitions} | 「状態機械の分かれ道」の節、`transitions.csv` |",
-              f"| 契約 | {contract_summary(contract)} | 「契約」の節、`contract.csv`・`variable_names.csv`・`calculate_mocks.csv` |"]
+              f"| 契約 | {contract_summary(contract)} | 「契約」の節、`contract.csv`・`contract_answers.csv`・`variable_names.csv`・`calculate_mocks.csv` |"]
     return lines
 
 
@@ -945,6 +1010,8 @@ def notes(config, targets, threshold):
                 "行は決まった順に並ぶ。列の意味と行の順は `tools/test_report/README.md` にある。"],
         "contract": [f"契約の組み合わせは `{CONTRACT_DIRECTORY}/cases.json` の条件の表で、2 つの条件の水準の組で起こりうるものがどれも一度は出るように選んだもの（ペアワイズ）である。"
                      f"世帯の JSON（`{CONTRACT_DIRECTORY}/households/`）は、画面と同じ質問の状態機械と変換のコードで作る（`make contract-households`）。"
+                     f"同じコマンドは、組み合わせの流れから質問の答えを 1 つずつ型ごとの代表の答えに差し替え、状態機械で結果まで進めた世帯の JSON"
+                     f"（`{CONTRACT_DIRECTORY}/answers/`、一覧は `answers.json`）も作り、組み合わせと同じく確かめる。"
                      "組み合わせは、サーバーを起動せずに OpenFisca の /calculate に送り、エラーにならないことと、計算を頼んだ変数がすべて値つきで返ることを確かめる。金額の正しさは確かめない。"
                      "あわせて、世帯の JSON を `/spec` の `SituationInput`（計算を頼む null の値は許す）、その応答を `SituationOutput` に、モックと同じ道具で照らす。"
                      f"変数の名前（`{CONTRACT_DIRECTORY}/variable_names.json`）は、制度の定義にあるか、置く場所（世帯員・世帯）と entity が合うか、結果の画面が読む変数を計算を頼んでいるかを照合する。"
@@ -1120,6 +1187,7 @@ def detail_tables(config, tests, targets, matrix, unclassified, outcomes, covera
         "coverage.csv": (COVERAGE_COLUMNS, coverage_csv_rows(coverage, config, threshold)),
         "targets.csv": (TARGET_COLUMNS, target_rows(targets)),
         "contract.csv": (CONTRACT_COLUMNS, contract_rows(contract)),
+        "contract_answers.csv": (ANSWER_COLUMNS, answer_rows(contract)),
         "variable_names.csv": (NAME_COLUMNS, name_rows(contract)),
         "calculate_mocks.csv": (MOCK_COLUMNS, mock_rows(contract)),
     }

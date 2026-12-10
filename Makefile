@@ -107,7 +107,7 @@ test-report:
 .PHONY: contract-households check-contract-households test-contract
 contract-households:
 	@# 契約テストの条件の表から、フロントエンドの状態機械と変換のコード（src/state/convert.ts）で
-	@# 世帯の JSON と変数の名前の一覧を作り直し、dashboard/contract/ に書く。生成物はコミットする。
+	@# 世帯の JSON・質問の答えを差し替えた世帯の JSON・変数の名前の一覧を作り直し、dashboard/contract/ に書く。生成物はコミットする。
 	cd dashboard && npx vitest run --config vitest.contract.config.mts --update
 
 check-contract-households:

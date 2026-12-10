@@ -11,6 +11,7 @@ import sys
 
 import pytest
 from tools.test_report.report import (
+    ANSWER_COLUMNS,
     BASE,
     build_matrix,
     CASE_DEFINITION,
@@ -70,7 +71,8 @@ import yaml
 
 DETAIL_COLUMNS = {"tests.csv": CSV_COLUMNS, "cases.csv": CELL_COLUMNS, "transitions.csv": TRANSITION_COLUMNS,
                   "representatives.csv": REPRESENTATIVE_COLUMNS, "coverage.csv": COVERAGE_COLUMNS, "targets.csv": TARGET_COLUMNS,
-                  "contract.csv": CONTRACT_COLUMNS, "variable_names.csv": NAME_COLUMNS, "calculate_mocks.csv": MOCK_COLUMNS}
+                  "contract.csv": CONTRACT_COLUMNS, "contract_answers.csv": ANSWER_COLUMNS, "variable_names.csv": NAME_COLUMNS,
+                  "calculate_mocks.csv": MOCK_COLUMNS}
 SCOPE_NAMES = {"unit": "単体", "ui": "コンポーネント"}
 
 
@@ -182,13 +184,18 @@ def assert_csv_match_markdown(report, directory):
     assert all(row["手動定義の理由"] for row in targets if row["抽出"] == "手動")
 
     combinations, names, mocks = tables["contract.csv"], tables["variable_names.csv"], tables["calculate_mocks.csv"]
+    answers = tables["contract_answers.csv"]
     stage = re.search(r"^\| 契約（[^|]*） \| — \| (\d+|未取得) \|$", report, re.M).group(1)
-    assert stage == ("未取得" if "条件の表なし" in report else str(2 * len(combinations) + len(names) + len(mocks)))
+    assert stage == ("未取得" if "条件の表なし" in report else str(2 * (len(combinations) + len(answers)) + len(names) + len(mocks)))
     row = re.search(r"^\| 契約 \| ([^|]+) \|", report, re.M).group(1)
+    unreached = re.search(r"着かない質問:? (\d+)", row).group(1) if combinations else None
     if any(item["結果"] for item in combinations) or any(item["照合"] for item in names):
         done = [sum(item["結果"] == label for item in combinations) for label in ("成功", "失敗")]
         known_spec = sum(item["仕様"] == "既知の不一致" for item in combinations)
         unmatched = sum(item["仕様"] == "合わない" for item in combinations) + known_spec
+        answered = [sum(item["結果"] == label for item in answers) for label in ("成功", "失敗")]
+        known_answer_spec = sum(item["仕様"] == "既知の不一致" for item in answers)
+        unmatched_answers = sum(item["仕様"] == "合わない" for item in answers) + known_answer_spec
         known = sum(item["照合"] == "既知の食い違い" for item in names)
         mismatched = sum(item["照合"] == "食い違い" for item in names) + known
         spec = [item for item in mocks if item["確かめ"] == "仕様（/spec）"]
@@ -196,18 +203,25 @@ def assert_csv_match_markdown(report, directory):
         known_real = sum(item["結果"] == "既知の差" for item in real)
         assert row == (f"組み合わせ: 成功 {done[0]}・失敗 {done[1]} / {len(combinations)}、"
                        f"世帯の JSON・応答が仕様に合わない: {unmatched}（うち既知 {known_spec}） / {len(combinations)}、"
+                       f"答えの差し替え: 成功 {answered[0]}・失敗 {answered[1]} / {len(answers)}、"
+                       f"仕様に合わない: {unmatched_answers}（うち既知 {known_answer_spec}） / {len(answers)}、"
+                       f"着かない質問: {unreached}、"
                        f"変数の名前の食い違い: {mismatched}（うち既知 {known}） / {len(names)}、"
                        f"モックが仕様に合わない: {sum(item['結果'] == '合わない' for item in spec)} / {len(spec)}、"
                        f"モックと本物の差: {sum(item['結果'] == '差あり' for item in real) + known_real}（うち既知 {known_real}） / {len(real)}")
         assert (f"### 変数の名前の食い違い（{mismatched}）" in report) == bool(mismatched)
         assert (f"### 世帯の JSON・応答と仕様の差（{unmatched}）" in report) == bool(unmatched)
         assert f"条件の表の組み合わせ {len(combinations):,} のうち {done[0]:,} は" in report
+        assert f"質問の答えを 1 つずつ差し替えた世帯の JSON {len(answers):,} のうち {answered[0]:,} は" in report
+        failing = sum(item["結果"] == "失敗" or item["仕様"] == "合わない" for item in answers)
+        assert (f"### 答えを差し替えた世帯の JSON の失敗（{failing}）" in report) == bool(failing)
         differing = sum(item["結果"] in ("合わない", "既知の不一致", "差あり", "既知の差") for item in mocks)
         assert (f"### モックと仕様・本物の差（{differing}）" in report) == bool(differing)
     elif combinations:
-        assert row == f"組み合わせ {len(combinations)}・変数の名前 {len(names)}・モック {len(mocks)}: 結果なし"
-        assert (f"条件の表の組み合わせ {len(combinations):,} と変数の名前 {len(names):,}、モックの確かめ {len(mocks):,} があるが、"
-                "実行結果がない") in report
+        assert row == (f"組み合わせ {len(combinations)}・答えの差し替え {len(answers)}（着かない質問 {unreached}）・"
+                       f"変数の名前 {len(names)}・モック {len(mocks)}: 結果なし")
+        assert (f"条件の表の組み合わせ {len(combinations):,} と答えを差し替えた世帯の JSON {len(answers):,}、"
+                f"変数の名前 {len(names):,}、モックの確かめ {len(mocks):,} があるが、実行結果がない") in report
     return tables
 
 
@@ -426,8 +440,19 @@ CONTRACT = {"cases": [{"id": "c01", "条件": {"モード": "かんたん見積�
                       {"id": "c03", "条件": {"モード": "くわしく見積もり", "居住地": "東京都渋谷区"}}],
             "names": [{"区分": "世帯員の入力", "名前": "収入"}, {"区分": "計算を頼む変数", "名前": "児童手当"},
                       {"区分": "結果の画面（貸付制度）", "名前": "住宅入居費"}],
+            "answers": [{"id": "a001", "起点": "c01",
+                         "差し替え": [{"何番目": 3, "質問": "年齢", "世帯員": "あなた", "答え": {"type": "Age", "selection": 16}}]},
+                        {"id": "a002", "起点": "c02",
+                         "差し替え": [{"何番目": 2, "質問": "子どもの人数", "世帯員": "あなた", "答え": {"type": "PersonNum", "selection": 2}},
+                                  {"何番目": 9, "質問": "高校に通っていますか？", "世帯員": "子ども1",
+                                   "答え": {"type": "Boolean", "selection": True}}]}],
+            "unreached": ["知らない質問"],
             "mocks": {"files": ["a.request.json", "a.response.json", "b.request.json", "b.response.json"], "scenarios": ["a", "b"]}}
 CONTRACT_RESULTS = {"組み合わせ": {"c01": {"結果": "passed", "理由": ""}, "c02": {"結果": "failed", "理由": "/calculate が 400 を返した"}},
+                    "答えの差し替え": {"a001": {"結果": "passed", "理由": ""}, "a002": {"結果": "failed", "理由": "/calculate が 400 を返した"}},
+                    "答えの差し替えの仕様": {"a001": {"結果": "xfailed", "理由": "住宅入居費: 答えを入力として送る"},
+                                   "a002": {"結果": "failed", "理由": "仕様に合わない（1 か所）",
+                                            "詳細": ["応答: /calculate が 400 を返したため、確かめていない"]}},
                     "組み合わせの仕様": {"c01": {"結果": "xfailed", "理由": "住宅入居費: 答えを入力として送る",
                                          "詳細": ["送るもの: 世帯一覧 > 世帯1 > 住宅入居費 > 2026-01-15: True is not of type 'number'",
                                                 "応答: 世帯一覧 > 世帯1 > 住宅入居費 > 2026-01-15: True is not of type 'number'"]},
@@ -464,6 +489,8 @@ def test_contract_section_shows_passed_combinations_and_mismatched_names(config,
     text, tables = texts["結果なし"]
     assert f"実行結果がないため、通ったかは分からない。取り方は{ref('contract')}。" in text
     assert [(row["結果"], row["仕様"]) for row in tables["contract.csv"]] == [("", "")] * 3
+    assert [(row["結果"], row["仕様"]) for row in tables["contract_answers.csv"]] == [("", "")] * 2
+    assert "どの流れからも着かない質問が 1 ある（知らない質問）。" in text
     assert "### 変数の名前の食い違い" not in text and "### 世帯の JSON・応答と仕様の差" not in text
     text, tables = texts["結果あり"]
     spec_details = ["送るもの: 世帯一覧 > 世帯1 > 住宅入居費 > 2026-01-15: True is not of type 'number'",
@@ -474,6 +501,16 @@ def test_contract_section_shows_passed_combinations_and_mismatched_names(config,
         ["c03", "モード=くわしく見積もり; 居住地=東京都渋谷区", "未実行", "未実行", "", ""]]
     assert "世帯の JSON とその応答は、3 の組み合わせのうち 1 が `/spec` の仕様に合う（合わないもの 1、うち既知 1。「世帯の JSON・応答と仕様の差」の節）。" in text
     assert "| 世帯の JSON・応答の仕様（/spec の OpenAPI） | 3 | 1 | 0 | 1 | 1 |" in text
+    assert [list(row.values()) for row in tables["contract_answers.csv"]] == [
+        ["a001", "c01", '3番目 年齢（あなた）={"selection": 16}', "成功", "既知の不一致", "住宅入居費: 答えを入力として送る", ""],  # noqa: FS003
+        ["a002", "c02", '2番目 子どもの人数（あなた）={"selection": 2}; 9番目 高校に通っていますか？（子ども1）={"selection": true}',  # noqa: FS003
+         "失敗", "合わない", "仕様に合わない（1 か所）", "応答: /calculate が 400 を返したため、確かめていない"]]
+    assert "| 答えの差し替え（世帯の JSON → /calculate） | 2 | 1 | 1 | 0 | 0 |" in text
+    assert "| 答えの差し替えの仕様（/spec の OpenAPI） | 2 | 0 | 1 | 1 | 0 |" in text
+    assert ("質問の答えを 1 つずつ差し替えた世帯の JSON 2 のうち 1 は、/calculate が受け付けて、計算を頼んだ変数をすべて返した（失敗 1）。"
+            "`/spec` の仕様に合わないものは 2（うち既知 1）である。どの流れからも着かない質問が 1 ある（知らない質問）。") in text
+    assert "### 答えを差し替えた世帯の JSON の失敗（1）" in text
+    assert "- a002（起点 c02、結果 失敗、仕様 合わない）: " in text and "- a001（" not in text
     assert "### 世帯の JSON・応答と仕様の差（1）" in text
     assert ("- c01（既知の不一致）: " + escape("住宅入居費: 答えを入力として送る") + "\n"
             + "".join(f"  - {escape(line)}\n" for line in spec_details)) in text
@@ -507,6 +544,8 @@ def test_contract_reads_the_committed_table_and_optional_results(tmp_path):
     contract = read_contract(BASE, tmp_path)
     assert contract["results"] is None and contract["cases"] and contract["names"]
     assert {case["id"] for case in contract["cases"]} == {path.stem for path in (BASE / "dashboard/contract/households").glob("*.json")}
+    assert {answer["id"] for answer in contract["answers"]} == {path.stem for path in (BASE / "dashboard/contract/answers").glob("*.json")}
+    assert contract["answers"] and contract["unreached"] == []
     (tmp_path / CONTRACT_RESULT).write_text(json.dumps(CONTRACT_RESULTS, ensure_ascii=False), encoding="utf-8")
     assert read_contract(BASE, tmp_path)["results"] == CONTRACT_RESULTS
     assert read_contract(tmp_path, tmp_path) is None

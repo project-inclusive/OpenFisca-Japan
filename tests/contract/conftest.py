@@ -1,8 +1,8 @@
 """契約テストの準備と、結果を `make test-report` に渡す記録。
 
-入力は `dashboard/contract/` の条件の表・世帯の JSON・変数の名前の一覧で、`make contract-households` が作る。
+入力は `dashboard/contract/` の条件の表・世帯の JSON・答えを差し替えた世帯の JSON・変数の名前の一覧で、`make contract-households` が作る。
 計算の API のモックは `dashboard/src/mocks/calculate/` にある（読み方と比べ方は `calculate_mocks.py`）。
-`--contract-results` を付けると、組み合わせ（/calculate と仕様）・名前・モックごとの結果を JSON に書く。
+`--contract-results` を付けると、組み合わせと答えの差し替え（/calculate と仕様）・名前・モックごとの結果を JSON に書く。
 """
 
 import json
@@ -11,9 +11,11 @@ from pathlib import Path
 import pytest
 
 
-RESULTS = {"組み合わせ": {}, "組み合わせの仕様": {}, "変数の名前": {}, "モックの仕様": {}, "モックと本物": {}}
+RESULTS = {"組み合わせ": {}, "組み合わせの仕様": {}, "答えの差し替え": {}, "答えの差し替えの仕様": {},
+           "変数の名前": {}, "モックの仕様": {}, "モックと本物": {}}
 # テストの引数の名前と、その結果を記録する種類。
-RESULT_GROUPS = {"case_id": "組み合わせ", "spec_case_id": "組み合わせの仕様", "mock_file": "モックの仕様", "scenario": "モックと本物"}
+RESULT_GROUPS = {"case_id": "組み合わせ", "spec_case_id": "組み合わせの仕様", "answer_id": "答えの差し替え",
+                 "spec_answer_id": "答えの差し替えの仕様", "mock_file": "モックの仕様", "scenario": "モックと本物"}
 # テストが `record_details` で残す、場所つきの行（世帯の JSON・応答・モックが仕様に合わない点、本物との差）。
 DETAIL = "詳細"
 
@@ -96,7 +98,7 @@ def pytest_runtest_makereport(item, call):
 
 def pytest_terminal_summary(terminalreporter):
     """世帯の JSON・応答・モックが仕様に合わない点と本物との差を、既知の差も含めて場所つきで出す。"""
-    for group in ("組み合わせの仕様", "モックの仕様", "モックと本物"):
+    for group in ("組み合わせの仕様", "答えの差し替えの仕様", "モックの仕様", "モックと本物"):
         found = {name: entry[DETAIL] for name, entry in sorted(RESULTS[group].items()) if entry.get(DETAIL)}
         if found:
             terminalreporter.section(group)

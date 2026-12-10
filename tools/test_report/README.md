@@ -54,7 +54,7 @@ make test-contract
 make test-report
 ```
 
-`make test-contract` は契約テスト（`tests/contract` の pytest）を流し、組み合わせ（/calculate と仕様）・変数の名前・計算の API のモックごとの結果を `tmp/test-report/contract.results.json` に書く。条件の表と変数の名前の一覧は、コミットした `dashboard/contract/cases.json`・`dashboard/contract/variable_names.json` を、モックの一覧は `dashboard/src/mocks/calculate/*.json` を毎回読む（一覧の取得は要らない）。契約テストの中身と流し方は [docs/test_note.md](../../docs/test_note.md#契約テストフロントエンドとバックエンドの突き合わせ) にある。
+`make test-contract` は契約テスト（`tests/contract` の pytest）を流し、組み合わせと答えを差し替えた世帯の JSON（/calculate と仕様）・変数の名前・計算の API のモックごとの結果を `tmp/test-report/contract.results.json` に書く。条件の表・答えの差し替えの一覧・変数の名前の一覧は、コミットした `dashboard/contract/cases.json`・`dashboard/contract/answers.json`・`dashboard/contract/variable_names.json` を、モックの一覧は `dashboard/src/mocks/calculate/*.json` を毎回読む（一覧の取得は要らない）。契約テストの中身と流し方は [docs/test_note.md](../../docs/test_note.md#契約テストフロントエンドとバックエンドの突き合わせ) にある。
 
 ### E2E の smoke を本物のバックエンドで流す
 
@@ -96,7 +96,7 @@ E2E_REAL_BACKEND=1 npm run test:e2e
 | 確認ケース | 結論の文（確認ケースの数と状態ごとの数）。観点ごと・対象のグループごとの状態ごとの数と計 | `cases.csv` |
 | テストの状況 | 結論の文（通ったか、失敗の数と `tests.csv` での絞り方、結果のない段階、一覧との件数の差）。結果のある段階の成功・失敗・スキップ・未実行・読み込みの失敗の数 | `tests.csv` の `結果` |
 | 状態機械の分かれ道 | 結論の文（通過した遷移の数、未通過の数、記録がない・版が違うときはそのこと）。ガードのある遷移・代表回答を決めた質問・隣接探索の数、遷移の分母・通過・未通過・判定不能の表 | `transitions.csv`、`representatives.csv` |
-| 契約 | 結論の文（条件の表の組み合わせのうち通したものの数、世帯の JSON・応答が仕様に合う組み合わせの数と合わないもの・うち既知の数、変数の名前の食い違いの数、仕様に合うモックと本物と同じモックの数、結果がないときはそのこと）。組み合わせ・世帯の JSON と応答の仕様・名前・モックの仕様・モックと本物ごとの成功・失敗・既知・未実行の表。世帯の JSON・応答が仕様に合わない組み合わせの一覧、食い違った名前の一覧と、仕様に合わない・本物と違うモックの一覧（場所と値つき。すぐ対処が要るため、件数だけにしない。0 件のときは出さない） | `contract.csv`、`variable_names.csv`、`calculate_mocks.csv` |
+| 契約 | 結論の文（条件の表の組み合わせのうち通したものの数、世帯の JSON・応答が仕様に合う組み合わせの数と合わないもの・うち既知の数、変数の名前の食い違いの数、仕様に合うモックと本物と同じモックの数、結果がないときはそのこと）。組み合わせ・世帯の JSON と応答の仕様・答えの差し替え（/calculate と仕様）・名前・モックの仕様・モックと本物ごとの成功・失敗・既知・未実行の表。答えを差し替えた世帯の JSON の数・計算できた数・仕様に合わない数（うち既知の数）・どの流れからも着かない質問の数の文。世帯の JSON・応答が仕様に合わない組み合わせの一覧、答えを差し替えた世帯の JSON のうち失敗したもの・既知でなく仕様に合わないものの一覧（既知の不一致は組み合わせの既知の不一致と同じ原因のため、数だけ出す）、食い違った名前の一覧と、仕様に合わない・本物と違うモックの一覧（場所と値つき。すぐ対処が要るため、件数だけにしない。0 件のときは出さない） | `contract.csv`、`contract_answers.csv`、`variable_names.csv`、`calculate_mocks.csv` |
 | 網羅率 | 結論の文（全体の 4 指標、基準を下回ったファイルと両方で 0% のファイルの数、測っていない段階）。段階ごとの全体の 4 指標とファイル数、判定したファイル・対象外のファイルの数 | `coverage.csv` |
 | 不足しているテスト | 結論の文（テストのない観点、未分類のテストの数、テストのない確認ケースの数）。未分類のテストの一覧（すぐ対処が要るため、件数だけにしない。0 件のときは出さない） | `cases.csv`、`tests.csv` の `未分類` |
 | 詳細の CSV | 各 CSV の 1 行の単位・行数・絞り方の例 | — |
@@ -119,10 +119,11 @@ CSV の行は、次の決まった順に並べる。一覧を取り直すとテ�
 | `coverage.csv` | 段階（`unit`・`ui`）の順、同じ段階の中はファイルの順 |
 | `targets.csv` | 対象の ID の順 |
 | `contract.csv` | 条件の表（`dashboard/contract/cases.json`）の行の順 |
+| `contract_answers.csv` | 答えの差し替えの一覧（`dashboard/contract/answers.json`）の順 |
 | `variable_names.csv` | 変数の名前の一覧（`dashboard/contract/variable_names.json`）の順 |
 | `calculate_mocks.csv` | 仕様の確かめ（モックのファイル名の順）、そのあと本物との比べ（組の名前の順） |
 
-Markdown の「未分類のテスト」の一覧も `tests.csv` と同じ順に並べる。「世帯の JSON・応答と仕様の差」の一覧は `contract.csv` と、「変数の名前の食い違い」の一覧は `variable_names.csv` と、「モックと仕様・本物の差」の一覧は `calculate_mocks.csv` と同じ順に並べる。
+Markdown の「未分類のテスト」の一覧も `tests.csv` と同じ順に並べる。「世帯の JSON・応答と仕様の差」の一覧は `contract.csv` と、「答えを差し替えた世帯の JSON の失敗」の一覧は `contract_answers.csv` と、「変数の名前の食い違い」の一覧は `variable_names.csv` と、「モックと仕様・本物の差」の一覧は `calculate_mocks.csv` と同じ順に並べる。
 
 どの CSV も Python 標準の `csv` で書く（`,`・`"`・改行を含む値は `"` で囲み、`"` は 2 つ重ねる。行の区切りは CRLF）。文字コードは BOM 付きの UTF-8 にする。日本語版の Excel は BOM のない CSV を Shift_JIS として開き、テスト名が文字化けするためである。LibreOffice、Google スプレッドシート、Python（`encoding="utf-8-sig"`）も BOM 付きのまま読める。1 つのセルに複数の値を入れるとき、観点・条件・対象・基準未満の指標は `; `、テストと遷移を通したテストの一覧とモックの詳細は改行で区切る（テスト名に `; ` が入りうるため）。
 
@@ -220,6 +221,20 @@ Markdown の「未分類のテスト」の一覧も `tests.csv` と同じ順に�
 | 仕様 | 世帯の JSON（`SituationInput`）とその応答（`SituationOutput`）が `/spec` に合うか。合う・合わない・既知の不一致・スキップ・未実行のどれか。`contract.results.json` がないときは空 |
 | 仕様の理由 | 失敗の 1 行目。既知の不一致はテストに書いた理由 |
 | 仕様の詳細 | 仕様に合わない点を、`送るもの: 世帯一覧 > 世帯1 > 変数 > 期間: …`・`応答: …` の形で改行で区切る。合うときは空 |
+
+### `contract_answers.csv`（答えを差し替えた世帯の JSON 1 つを 1 行）
+
+答えの差し替えの一覧の世帯を、結果の有無によらず全部出す。`結果`・`仕様`・`仕様の理由`・`仕様の詳細` の列は `contract.csv` と同じである。
+
+| 列 | 内容 |
+| --- | --- |
+| ID | 世帯の ID（`a001` など。世帯の JSON は `dashboard/contract/answers/<ID>.json`） |
+| 起点 | 差し替える前の流れの、条件の表の組み合わせの ID |
+| 差し替え | 差し替えた答えを `何番目 質問（世帯員）=答え` の形で `; ` で区切る（答えは型を除いた JSON。`5番目 年齢（あなた）={"selection": 16}` など）。差し替えで初めて着いた質問をさらに差し替えた世帯は 2 つ以上になる |
+| 結果 | 成功・失敗・既知の失敗・スキップ・未実行のどれか。`contract.results.json` がないときは空 |
+| 仕様 | 世帯の JSON とその応答が `/spec` に合うか |
+| 仕様の理由 | 失敗の 1 行目。既知の不一致はテストに書いた理由 |
+| 仕様の詳細 | 仕様に合わない点（`contract.csv` と同じ形） |
 
 ### `variable_names.csv`（照合した変数の名前 1 つを 1 行）
 

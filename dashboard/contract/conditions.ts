@@ -1,5 +1,6 @@
 // 契約テストの条件の表と、表の 1 行から /calculate に送る世帯の JSON を作る仕組み。
 // 世帯の JSON は、画面と同じく質問の状態機械に回答を送り、結果の状態で toOpenFiscaHousehold を通して作る。
+import { isDeepStrictEqual } from 'node:util';
 import { createActor } from 'xstate';
 import configData from '../src/config/app_config.json';
 import { calculationDate } from '../src/mocks/calculateFixtures';
@@ -61,7 +62,7 @@ export const factors = [
   { name: '病気・障害', levels: ['なし', '病気で入院', '身体障害者手帳1級'] },
 ] as const;
 
-type FactorName = (typeof factors)[number]['name'];
+export type FactorName = (typeof factors)[number]['name'];
 export type Conditions = Record<FactorName, string>;
 export type ContractCase = { id: string; 条件: Conditions };
 
@@ -228,8 +229,8 @@ const memberCount = (row: Conditions) => (row.人数 === '2人' ? 2 : 1);
 const damaged = (row: Conditions) =>
   ['全壊', '中規模半壊'].includes(row.災害の状況);
 
-// 質問への回答。決めていない質問は、はい/いいえなら「いいえ」、複数選択なら「選ばない」にする。
-// それ以外の型で決めていない質問はエラーにし、黙って回答を作らない。
+// 質問への回答。条件の表で決めていない質問は、型ごとの代表の答えの先頭
+// （はい/いいえなら「いいえ」、複数選択なら「選ばない」）にする。
 export const answerFor = (
   key: QuestionKey,
   member: HouseholdMember,
@@ -328,18 +329,31 @@ export const answerFor = (
     case '家族に災害で亡くなった方はいますか？':
       return personNum(row.災害の状況 === '全壊' ? 1 : 0);
   }
-  if (isBooleanQuestion(key)) return boolean(false);
-  if (isMultipleSelectionQuestion(key))
-    return { type: 'MultipleSelection', selection: [] };
-  throw new Error(`契約の回答が決まっていない質問: ${key}`);
+  return representatives(key)[0];
 };
 
 const isQuestion = (value: unknown): value is QuestionKey =>
   questionKeys.includes(value as QuestionKey);
 
+// 回答の流れの中の 1 つの質問（何番目に聞かれたか・誰に聞かれたか・何と答えたか）
+export type Step = {
+  key: QuestionKey;
+  member: HouseholdMember;
+  answer: unknown;
+};
+// 流れの step 番目の質問だけ、条件の表の回答の代わりに value と答える
+export type Override = { step: number; value: unknown };
+type Flow = {
+  row: Conditions;
+  overrides: Override[];
+  steps: Step[];
+  context: QuestionStateContext;
+};
+
 // 画面と同じく、今の質問に回答して次へ進むことを、結果の状態まで繰り返す。
-export const answeredContext = (row: Conditions): QuestionStateContext => {
+const runFlow = (row: Conditions, overrides: Override[] = []): Flow => {
   const actor = createActor(questionStateMachine).start();
+  const steps: Step[] = [];
   for (let step = 0; actor.getSnapshot().value !== 'result'; step++) {
     const snapshot = actor.getSnapshot();
     const key = snapshot.value;
@@ -347,30 +361,102 @@ export const answeredContext = (row: Conditions): QuestionStateContext => {
       throw new Error(`結果の状態に着かない: ${String(key)}（${step} 回目）`);
     }
     const member = snapshot.context.currentMember;
-    actor.send({
-      type: key,
-      value: answerFor(key, member, row),
-    } as QuestionEvent);
+    const override = overrides.find((each) => each.step === step);
+    const answer = override ? override.value : answerFor(key, member, row);
+    steps.push({ key, member, answer });
+    actor.send({ type: key, value: answer } as QuestionEvent);
     actor.send({ type: 'next' });
   }
   const { context } = actor.getSnapshot();
   actor.stop();
-  return context;
+  return { row, overrides, steps, context };
 };
 
-// /calculate に送る本文と同じもの（JSON.stringify で値が undefined の項目は落ちる）
-export const householdFor = (row: Conditions) =>
-  JSON.parse(
-    JSON.stringify(
-      toOpenFiscaHousehold({ context: answeredContext(row), currentDate })
-    )
-  );
+export const answeredContext = (row: Conditions): QuestionStateContext =>
+  runFlow(row).context;
 
-// 変数の名前の照合に使う名前を、回答の代表をひとつずつ変えた変換から集める。
+// 条件の表の回答で結果の状態まで進めたときに聞かれた質問（聞かれた順）
+export const askedSteps = (row: Conditions): Step[] => runFlow(row).steps;
+
+// /calculate に送る本文と同じもの（JSON.stringify で値が undefined の項目は落ちる）
+const householdOf = (context: QuestionStateContext) =>
+  JSON.parse(JSON.stringify(toOpenFiscaHousehold({ context, currentDate })));
+
+export const householdFor = (row: Conditions) =>
+  householdOf(answeredContext(row));
+
+export type AnswerVariant = {
+  id: string;
+  起点: string;
+  差し替え: {
+    何番目: number;
+    質問: QuestionKey;
+    世帯員: string;
+    答え: unknown;
+  }[];
+};
+
+const memberName = ({ relationship, index }: HouseholdMember) =>
+  relationship === 'あなた' || relationship === '配偶者'
+    ? relationship
+    : `${relationship}${index + 1}`;
+
+// 質問の答えを 1 つずつ差し替えた世帯。条件の表の行の流れのうち、その質問に着く最初の行の流れを起点にし、
+// その質問に最初に聞かれた世帯員の答えだけを代表の答えに差し替え、残りは条件の表の回答で結果の状態まで進める。
+// 差し替えで初めて着く質問は、その差し替えた流れを起点に同じことを繰り返す。どの流れからも着かない質問は unreached に返す。
+export const answerVariants = (cases: ContractCase[]) => {
+  type Origin = { caseId: string; flow: Flow };
+  const firstVisit = new Map<QuestionKey, { origin: Origin; step: number }>();
+  const variants: (AnswerVariant & { household: unknown })[] = [];
+  let frontier: Origin[] = cases.map((row) => ({
+    caseId: row.id,
+    flow: runFlow(row.条件),
+  }));
+  while (frontier.length > 0) {
+    const reached: QuestionKey[] = [];
+    for (const origin of frontier) {
+      origin.flow.steps.forEach(({ key }, step) => {
+        if (firstVisit.has(key)) return;
+        firstVisit.set(key, { origin, step });
+        reached.push(key);
+      });
+    }
+    const next: Origin[] = [];
+    for (const key of reached) {
+      const { origin, step } = firstVisit.get(key)!;
+      const given = origin.flow.steps[step].answer;
+      for (const value of representatives(key)) {
+        if (isDeepStrictEqual(value, given)) continue;
+        const overrides = [...origin.flow.overrides, { step, value }];
+        const flow = runFlow(origin.flow.row, overrides);
+        variants.push({
+          id: `a${String(variants.length + 1).padStart(3, '0')}`,
+          起点: origin.caseId,
+          差し替え: overrides.map((override) => ({
+            何番目: override.step + 1,
+            質問: flow.steps[override.step].key,
+            世帯員: memberName(flow.steps[override.step].member),
+            答え: override.value,
+          })),
+          household: householdOf(flow.context),
+        });
+        next.push({ caseId: origin.caseId, flow });
+      }
+    }
+    frontier = next;
+  }
+  return {
+    variants,
+    unreached: questionKeys.filter((key) => !firstVisit.has(key)),
+  };
+};
+
+// 型ごとの代表の答え。先頭は、条件の表で決めていない質問の回答にも使う。
+// 変数の名前の照合には、回答の代表をひとつずつ変えた変換から名前を集める。
 // 決まった世帯の型だけでは通らない分岐（手帳の種類・東京都だけの制度など）の名前も拾うためである。
 const representatives = (key: QuestionKey): unknown[] => {
   if (isBooleanQuestion(key))
-    return [true, false].map((selection) => ({ type: 'Boolean', selection }));
+    return [false, true].map((selection) => ({ type: 'Boolean', selection }));
   if (isPersonNumQuestion(key))
     return [2, 0, 1].map((selection) => ({ type: 'PersonNum', selection }));
   if (isAgeQuestion(key))
@@ -389,7 +475,7 @@ const representatives = (key: QuestionKey): unknown[] => {
   if (isMultipleSelectionQuestion(key)) {
     const selections: readonly string[] =
       multipleSelectionQuestionDefinitions[key].selections;
-    return [[...selections], [], ...selections.map((value) => [value])].map(
+    return [[], [...selections], ...selections.map((value) => [value])].map(
       (selection) => ({ type: 'MultipleSelection', selection })
     );
   }
@@ -416,6 +502,12 @@ const contextWith = (
   return context as QuestionStateContext;
 };
 
+// 名前を集める起点の答え。多くの分岐を通すよう、はい/いいえは「はい」、複数選択はすべて選ぶ。ほかの型は代表の先頭。
+const broadest = (key: QuestionKey) =>
+  representatives(key)[
+    isBooleanQuestion(key) || isMultipleSelectionQuestion(key) ? 1 : 0
+  ];
+
 export const variableNames = () => {
   const initial = createActor(questionStateMachine).getSnapshot().context;
   const members = new Set<string>();
@@ -426,7 +518,7 @@ export const variableNames = () => {
     .selections) {
     let base = initial;
     for (const key of questionKeys) {
-      base = contextWith(base, key, representatives(key)[0]);
+      base = contextWith(base, key, broadest(key));
     }
     base = contextWith(base, '見積もりモード', {
       type: 'Selection',

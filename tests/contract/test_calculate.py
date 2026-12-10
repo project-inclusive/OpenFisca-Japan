@@ -1,7 +1,8 @@
 """フロントエンドが作った世帯の JSON を、OpenFisca の /calculate が受け付けて計算するかを確かめる。
 
-世帯の JSON は `dashboard/contract/households/` にあり、条件の表の 1 行ごとに 1 つある。
-世帯の JSON とその応答は、`/spec`（OpenAPI）の仕様にも照らす（照らし方はモックと同じ `calculate_mocks.py`）。
+世帯の JSON は 2 種類ある。条件の表の 1 行ごとの `dashboard/contract/households/<c01 など>.json` と、
+質問の答えを 1 つずつ差し替えた `dashboard/contract/answers/<a001 など>.json`（一覧は `answers.json`）である。
+どちらも、世帯の JSON とその応答を `/spec`（OpenAPI）の仕様にも照らす（照らし方はモックと同じ `calculate_mocks.py`）。
 金額の正しさは確かめない（`openfisca_japan/tests` の YAML のテストが確かめる）。
 """
 
@@ -11,6 +12,10 @@ import pytest
 
 
 CASES = read_contract("cases.json")["組み合わせ"]
+ANSWERS = read_contract("answers.json")["世帯"]
+# 世帯の JSON の ID から、`dashboard/contract/` の中の場所
+PATHS = {**{case["id"]: f"households/{case['id']}.json" for case in CASES},
+         **{answer["id"]: f"answers/{answer['id']}.json" for answer in ANSWERS}}
 ROLES = ("親一覧", "子一覧", "祖父母一覧")
 # 世帯の JSON・応答が仕様に合わない、今わかっている変数（名前 → 理由）。その変数を送る組み合わせを strict の xfail にする。
 # 直ると失敗して知らせる。直したらここから消す。既知の組み合わせでも、ほかの場所が仕様に合わなければ失敗にする。
@@ -47,23 +52,27 @@ def only_known(problems, names):
     return bool(problems) and all(variable_of(problem) in names for problem in problems)
 
 
+def household_of(household_id):
+    """ID（c01・a001 など）の世帯の JSON。"""
+    return read_contract(PATHS[household_id])
+
+
 @pytest.fixture(scope="module")
 def calculated(client):
-    """組み合わせの ID から、世帯の JSON を /calculate に送った応答を返す関数。2 つのテストで 1 度だけ送る。"""
+    """世帯の JSON の ID から、/calculate に送った応答を返す関数。/calculate と仕様のテストで 1 度だけ送る。"""
     responses = {}
 
-    def calculate(case_id):
-        if case_id not in responses:
-            responses[case_id] = client.post("/calculate", json=read_contract(f"households/{case_id}.json"))
-        return responses[case_id]
+    def calculate(household_id):
+        if household_id not in responses:
+            responses[household_id] = client.post("/calculate", json=household_of(household_id))
+        return responses[household_id]
     return calculate
 
 
-@pytest.mark.parametrize("case_id", [case["id"] for case in CASES])
-def test_calculate_accepts_household_and_returns_requested_variables(case_id, calculated):
+def check_calculated(household_id, calculated):
     """エラーにならず、同じ世帯員の応答が返り、計算を頼んだ変数がすべて値つきで返る。"""
-    household = read_contract(f"households/{case_id}.json")
-    response = calculated(case_id)
+    household = household_of(household_id)
+    response = calculated(household_id)
     if response.status_code != 200:
         pytest.fail(f"/calculate が {response.status_code} を返した: " + response.get_data(as_text=True)[:500].replace("\n", " "))
     result = response.get_json()
@@ -74,12 +83,11 @@ def test_calculate_accepts_household_and_returns_requested_variables(case_id, ca
         pytest.fail("値が返らない変数: " + "、".join(missing))
 
 
-@pytest.mark.parametrize("spec_case_id", [case["id"] for case in CASES])
-def test_household_and_response_match_openapi_spec(spec_case_id, spec, calculated, request, record_details):
+def check_spec(household_id, spec, calculated, request, record_details):
     """世帯の JSON は `SituationInput`（計算を頼む null は許す）、応答は `SituationOutput` に合う。合わない点は場所つきで失敗にする。"""
-    household = read_contract(f"households/{spec_case_id}.json")
+    household = household_of(household_id)
     found = [("送るもの", problem) for problem in schema_problems(spec, "request", household)]
-    response = calculated(spec_case_id)
+    response = calculated(household_id)
     if response.status_code == 200:
         found += [("応答", problem) for problem in schema_problems(spec, "response", response.get_json())]
     else:
@@ -92,10 +100,34 @@ def test_household_and_response_match_openapi_spec(spec_case_id, spec, calculate
                                               reason=" / ".join(f"{name}: {KNOWN_SPEC[name]}" for name in known)))
     if not found:
         return
-    message = f"{spec_case_id} の世帯の JSON・応答が仕様に合わない（{len(found)} か所）: " + " / ".join(lines)
+    message = f"{household_id} の世帯の JSON・応答が仕様に合わない（{len(found)} か所）: " + " / ".join(lines)
     if only_known([problem for _, problem in found], known):
         raise KnownSpecMismatch(message)
     pytest.fail(message)
+
+
+@pytest.mark.parametrize("case_id", [case["id"] for case in CASES])
+def test_calculate_accepts_household_and_returns_requested_variables(case_id, calculated):
+    """条件の表の行の世帯の JSON を /calculate に送ると、計算を頼んだ変数がすべて値つきで返る。"""
+    check_calculated(case_id, calculated)
+
+
+@pytest.mark.parametrize("spec_case_id", [case["id"] for case in CASES])
+def test_household_and_response_match_openapi_spec(spec_case_id, spec, calculated, request, record_details):
+    """条件の表の行の世帯の JSON とその応答が、`/spec` の仕様に合う。"""
+    check_spec(spec_case_id, spec, calculated, request, record_details)
+
+
+@pytest.mark.parametrize("answer_id", [answer["id"] for answer in ANSWERS])
+def test_calculate_accepts_answer_household_and_returns_requested_variables(answer_id, calculated):
+    """答えを差し替えた世帯の JSON を /calculate に送ると、計算を頼んだ変数がすべて値つきで返る。"""
+    check_calculated(answer_id, calculated)
+
+
+@pytest.mark.parametrize("spec_answer_id", [answer["id"] for answer in ANSWERS])
+def test_answer_household_and_response_match_openapi_spec(spec_answer_id, spec, calculated, request, record_details):
+    """答えを差し替えた世帯の JSON とその応答が、`/spec` の仕様に合う。"""
+    check_spec(spec_answer_id, spec, calculated, request, record_details)
 
 
 def test_spec_check_reports_wrong_types_and_unknown_names_in_household_with_locations(spec):
@@ -117,7 +149,7 @@ def test_spec_check_reports_wrong_types_and_unknown_names_in_household_with_loca
 
 def test_known_spec_mismatches_are_still_sent():
     """仕様に合わない既知の変数は、今の世帯の JSON のどれかが送っている名前だけを挙げる。"""
-    households = [read_contract(f"households/{case['id']}.json") for case in CASES]
+    households = [household_of(household_id) for household_id in PATHS]
     assert all(any(sends(household, name) for household in households) for name in KNOWN_SPEC)
 
 
@@ -125,3 +157,12 @@ def test_every_case_has_a_household():
     """条件の表の行と世帯の JSON が 1 対 1 にある（作り直し忘れを見つける）。"""
     files = sorted(path.stem for path in (CONTRACT / "households").glob("*.json"))
     assert files == sorted(case["id"] for case in CASES)
+
+
+def test_every_answer_has_a_household_and_every_question_is_reached():
+    """答えの差し替えの一覧と世帯の JSON が 1 対 1 にあり、どの流れからも着かない質問がない。"""
+    answers = read_contract("answers.json")
+    files = sorted(path.stem for path in (CONTRACT / "answers").glob("*.json"))
+    assert files == sorted(answer["id"] for answer in ANSWERS)
+    assert answers["件数"] == len(ANSWERS)
+    assert answers["着かない質問"] == [], "着かない質問がある。docs/dev_note.md の「質問を足したとき」の節を見る"
