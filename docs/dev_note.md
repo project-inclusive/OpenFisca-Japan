@@ -463,7 +463,7 @@ make calculate-mocks
 契約テスト（中身は [テストの全体の状況と残っていること](./test_note.md#契約テストフロントエンドとバックエンドの突き合わせ) の「契約テスト」の節）の側は、質問を足しても手で直すものはない。
 `make contract-households` は、条件の表の 32 の組み合わせの流れから、質問ごとに答えを型ごとの代表の答えに 1 つずつ差し替え、状態機械で結果まで進めた世帯の JSON（`dashboard/contract/answers/`、一覧は `answers.json`）を作る。
 新しい質問もこれに入り、`make test-contract` がその世帯の JSON をバックエンドが受け付けるかを確かめる。
-条件の表（`dashboard/contract/conditions.ts` の `answerFor`）で答えを決めていない質問には、代表の答えの先頭（はい/いいえは「いいえ」、複数選択は「選ばない」）を答える。
+条件の表の行からの答え（`dashboard/contract/householdFlow.ts` の `answerFor`）で決めていない質問には、代表の答え（`dashboard/contract/representatives.ts`）の先頭（はい/いいえは「いいえ」、複数選択は「選ばない」）を答える。
 
 人が書き足すのは、要件から期待値を書くテストである。
 契約テストは送る答えを実装（状態機械と質問の定義）から作るため、聞くべき質問を飛ばす、答えを別の変数に入れる、といった誤りは見つけない。
@@ -471,8 +471,8 @@ make calculate-mocks
 - フロントエンドの単体テスト（`dashboard/src/state/convert.test.ts`）に、新しい答えから作る世帯の JSON の期待値を書く
 - 状態機械のテスト（`dashboard/src/state/questionState.test.ts`・`questionState.model.test.ts`）を直す（「一問一答の状態追加」の「質問を足すときのテスト」）
 
-条件の表の条件と水準（`conditions.ts` の `factors`）と起こりえない組み合わせ（`constraints`）を見直すのは、制度の境目になる新しい条件（年齢・収入の境目など）をほかの条件と組み合わせて確かめたいときと、次のときである。
-直したら `answerFor` にその条件の答えを書く。
+条件の表の条件と水準（`dashboard/contract/conditions.ts` の `factors`）と起こりえない組み合わせ（`constraints`）を見直すのは、制度の境目になる新しい条件（年齢・収入の境目など）をほかの条件と組み合わせて確かめたいときと、次のときである。
+直したら `householdFlow.ts` の `answerFor` にその条件の答えを書く。
 
 | きっかけ | 見直すもの | 気づき方 |
 | --- | --- | --- |

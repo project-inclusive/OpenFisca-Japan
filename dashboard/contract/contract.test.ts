@@ -1,24 +1,27 @@
 // 条件の表・世帯の JSON・答えを差し替えた世帯の JSON・変数の名前の一覧を作り、commit したファイルと同じかを確かめる。
 // 作り直すときは `make contract-households`（vitest の --update）、確かめるときは `make check-contract-households`。
 // できたファイルは、リポジトリのルートの tests/contract の pytest が OpenFisca に送る。
+// 全体の流れは householdFlow.ts の冒頭にある。
 import { existsSync, readdirSync } from 'node:fs';
 import { format } from 'prettier';
 import { describe, expect, test } from 'vitest';
 import {
-  answerVariants,
-  askedSteps,
   type Conditions,
   constraints,
   coveredPairs,
   factors,
   type FactorName,
-  householdFor,
   lowerBound,
   pairwiseCases,
   requiredPairs,
-  type Step,
-  variableNames,
 } from './conditions';
+import {
+  answerVariants,
+  askedSteps,
+  householdFor,
+  type Step,
+} from './householdFlow';
+import { variableNames } from './variableNames';
 
 // prettier --check を通る形で書く
 const asJson = (value: unknown) =>
@@ -164,7 +167,7 @@ describe('契約の条件の表', () => {
     expect(
       mismatches,
       `条件の表の水準と質問の流れが合わない。\n${mismatches.join('\n')}\n` +
-        'conditions.ts の constraints（起こりえない組み合わせ）と answerFor（水準からの回答）を見直す'
+        'conditions.ts の constraints（起こりえない組み合わせ）と householdFlow.ts の answerFor（水準からの回答）を見直す'
     ).toEqual([]);
   });
 
