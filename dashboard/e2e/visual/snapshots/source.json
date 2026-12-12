@@ -1,5 +1,5 @@
 {
-  "revision": "a4bf8c10b483aa66296d1334ac582d8afecee518",
+  "revision": "2fc6f31a026c10fe7006c1f8d25a4abb6927853e",
   "image": "mcr.microsoft.com/playwright:v1.64.1-noble",
   "platform": "linux/amd64",
   "playwright": "1.64.1"

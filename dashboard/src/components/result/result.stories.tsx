@@ -1,7 +1,11 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { ResultTestPage } from '../../mocks/resultTestUtils';
-import { resultCases, calculationModes } from '../../mocks/calculateFixtures';
+import {
+  resultCases,
+  calculationModes,
+  CalculateScenario,
+} from '../../mocks/calculateFixtures';
 import {
   calculateSuccessHandler,
   calculateFailureHandlers,
@@ -36,22 +40,39 @@ const checkAccordionKeyboard = async (button: HTMLElement) => {
   await waitFor(() => expect(panel).not.toBeVisible());
 };
 
+// Button names for each mock, from its amounts floored to 0.1 万円.
+const amountButtons: Record<
+  CalculateScenario,
+  { benefit: string[]; loan: string[] }
+> = {
+  'benefit-only': {
+    benefit: ['児童手当 1.5 万円/月', '児童扶養手当 1.1~4.6 万円/月'],
+    loan: [],
+  },
+  'loan-only': {
+    benefit: [],
+    loan: ['生活支援費 ~15 万円/月', '緊急小口資金 ~10 万円'],
+  },
+  both: {
+    benefit: ['児童手当 1.5 万円/月', '児童扶養手当 4.6 万円/月'],
+    loan: ['生活支援費 ~20 万円/月', '緊急小口資金 ~10 万円'],
+  },
+  none: { benefit: [], loan: [] },
+};
+
 const checkResult: NonNullable<Story['play']> = async ({ canvas, args }) => {
   await expect(await canvas.findByText('見積もり結果')).toBeVisible();
   await expect(canvas.getByTestId('pathname')).toHaveTextContent('/result');
   const { benefit, loan } = resultCases.find(
     ({ scenario }) => scenario === args.scenario
   )!;
+  const buttons = amountButtons[args.scenario];
   if (benefit) {
     await expect(
       await canvas.findByText('給付される可能性のあるお金')
     ).toBeVisible();
-    await expect(
-      canvas.getByRole('button', { name: '児童手当 1.5 万円/月' })
-    ).toBeVisible();
-    await expect(
-      canvas.getByRole('button', { name: '児童扶養手当 1~4.5 万円/月' })
-    ).toBeVisible();
+    for (const name of buttons.benefit)
+      await expect(canvas.getByRole('button', { name })).toBeVisible();
   } else {
     await expect(
       canvas.queryByText('給付される可能性のあるお金')
@@ -65,12 +86,8 @@ const checkResult: NonNullable<Story['play']> = async ({ canvas, args }) => {
       await canvas.findByText('借りられる可能性のあるお金')
     ).toBeVisible();
     await expect(canvas.getByText('生活福祉資金貸付制度')).toBeVisible();
-    await expect(
-      canvas.getByRole('button', { name: '生活支援費 ~15 万円/月' })
-    ).toBeVisible();
-    await expect(
-      canvas.getByRole('button', { name: '緊急小口資金 ~20 万円' })
-    ).toBeVisible();
+    for (const name of buttons.loan)
+      await expect(canvas.getByRole('button', { name })).toBeVisible();
   } else {
     await expect(
       canvas.queryByText('借りられる可能性のあるお金')
@@ -103,11 +120,11 @@ const checkResult: NonNullable<Story['play']> = async ({ canvas, args }) => {
   ).not.toBeInTheDocument();
   if (benefit)
     await checkAccordionKeyboard(
-      canvas.getByRole('button', { name: '児童手当 1.5 万円/月' })
+      canvas.getByRole('button', { name: buttons.benefit[0] })
     );
   if (loan)
     await checkAccordionKeyboard(
-      canvas.getByRole('button', { name: '生活支援費 ~15 万円/月' })
+      canvas.getByRole('button', { name: buttons.loan[0] })
     );
 };
 

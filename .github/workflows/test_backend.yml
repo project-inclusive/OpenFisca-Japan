@@ -52,6 +52,9 @@ jobs:
         run: make check-style
       - name: Run backend tests
         run: make test
+      # フロントエンドが作った世帯の JSON を /calculate に送り、変数の名前を制度の定義と照合する
+      - name: Run contract tests
+        run: make test-contract
       # docs/_data の生成物がソースと乖離していないかを確認する
       # (Variable/Parameter を変更したのに `make docs` を忘れた場合に失敗する)
       - name: Check generated docs are up to date

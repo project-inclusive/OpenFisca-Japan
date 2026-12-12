@@ -439,27 +439,64 @@ Vitest の `src/testSetup.ts` から node 用の `src/mocks/server.ts` を起動
 描画には質問テンプレートと共通の `TestProviders` を使い、結果・エラー画面では `src/mocks/resultTestUtils.tsx` で Router と固定日の Recoil 状態を加える。API hook の単体テストだけは jsdom と node 用 MSW を使う。
 
 `dashboard/src/mocks/calculate/` に、4 ケースそれぞれの POST 本文（`*.request.json`）と応答（`*.response.json`）を置く。
-日付は `2026-01-15` に固定し、依頼する計算結果はリクエスト側で `null` にする。応答は現時点では画面が読む形に合わせた手作りのデータであり、実 API の記録や制度の適格性・金額の根拠ではない。
+日付は `2026-01-15` に固定し、依頼する計算結果はリクエスト側で `null` にする。応答は、`*.request.json` を本物の `/calculate` に送った結果から `make calculate-mocks` で作ったデータである（2026 年 12 月 2 日の時点で、4 組とも本物と同じ）。制度の適格性・金額の正しさの根拠ではない（金額の正しさはバックエンドの YAML のテストが確かめる）。
 給付は月額の確定値と最小〜最大、貸付は月額と一時金、対象なしはすべて 0 とし、世帯員・居住地などの入力を応答にも残している。
 
-実 API との差を確認するときは、リポジトリのルートから次を実行する。`curl --fail-with-body` が失敗した場合は応答を採用せず、API のログを調べる。
+固定データは、リポジトリのルートの make の target で、サーバーを起動せずに OpenFisca の Web API（`create_app`）に照らす。どれも `make install` 済みの環境で流す。
 
 ```bash
-docker compose up -d openfisca
-mkdir -p tmp/calculate-recordings
-for scenario in benefit-only loan-only both none; do
-  curl --fail-with-body --silent --show-error \
-    -X POST http://localhost:50000/calculate \
-    -H 'Content-Type: application/json' \
-    --data-binary "@dashboard/src/mocks/calculate/${scenario}.request.json" \
-    --output "tmp/calculate-recordings/${scenario}.response.json" || break
-done
+# 仕様だけ: 8 つの JSON を /spec の SituationInput・SituationOutput と照らす（/calculate は呼ばない）
+make check-calculate-mocks-spec
+# 仕様と本物: そのうえで *.request.json を /calculate に送り、*.response.json との差を場所と値つきで出す（書き直さない）
+make check-calculate-mocks
+# 本物の結果で *.response.json を書き直す
+make calculate-mocks
 ```
 
-4 件すべてが成功したら、`tmp/calculate-recordings/` の JSON と同名の固定応答を比較する。
-`世帯一覧.世帯1` の日付付きの金額（`児童手当`、`児童扶養手当_最小`・`児童扶養手当_最大`、`生活支援費`、`緊急小口資金`）、`世帯員`、居住地、配列の形を確認する。
-手作りの応答と違う場合は、差分と実行した API の版を記録して別途修正する。実応答が同じ表示ケースになるとは限らないため、期待する表示を確認せずに固定データへ上書きしない。
-固定データを更新した場合は `dashboard` で `npm run test`、`npx vitest run --config vitest.browser.config.mts`、`npm run build`、`npm run lint`、`npm run pretty:check` を実行する。
+`make check-calculate-mocks` は本物との差を失敗にする。制度の変更などで本物の結果が変わったら `make calculate-mocks` で書き直し、`dashboard` で `npm run test`、`npm run test:ui`、`npm run build`、`npm run test:e2e`、`npm run lint`、`npm run pretty:check` を流して、金額を含むボタンの名前の期待値（E2E・story・Browser Mode）と、見た目の比較の期待値（`e2e/visual/docker.sh`）を直す。
+ボタンの金額は、結果の画面と同じく円を 0.1 万円で切り捨てて求める（例: 46,680 円 → `4.6 万円/月`、最小と最大が違えば `1.1~4.6 万円/月`、貸付は `~10 万円` の形）。
+書き直すと表示のケースが変わることがある。`both` の児童扶養手当は最小と最大が同じため幅のある表示が出ず、幅のある表示は結果の詳細の story が自前のデータで確かめる。
+すぐに作り直せない差だけは、`tests/contract/test_calculate_mocks_real.py` の `KNOWN` に理由つきで記録する（差があっても失敗にせず、差がなくなると失敗して知らせる）。
+
+#### 質問を足したとき
+
+契約テスト（中身は [テストの全体の状況と残っていること](./test_note.md#契約テストフロントエンドとバックエンドの突き合わせ) の「契約テスト」の節）の側は、質問を足しても手で直すものはない。
+`make contract-households` は、条件の表の 32 の組み合わせの流れから、質問ごとに答えを型ごとの代表の答えに 1 つずつ差し替え、状態機械で結果まで進めた世帯の JSON（`dashboard/contract/answers/`、一覧は `answers.json`）を作る。
+新しい質問もこれに入り、`make test-contract` がその世帯の JSON をバックエンドが受け付けるかを確かめる。
+条件の表の行からの答え（`dashboard/contract/householdFlow.ts` の `answerFor`）で決めていない質問には、代表の答え（`dashboard/contract/representatives.ts`）の先頭（はい/いいえは「いいえ」、複数選択は「選ばない」）を答える。
+
+人が書き足すのは、要件から期待値を書くテストである。
+契約テストは送る答えを実装（状態機械と質問の定義）から作るため、聞くべき質問を飛ばす、答えを別の変数に入れる、といった誤りは見つけない。
+
+- フロントエンドの単体テスト（`dashboard/src/state/convert.test.ts`）に、新しい答えから作る世帯の JSON の期待値を書く
+- 状態機械のテスト（`dashboard/src/state/questionState.test.ts`・`questionState.model.test.ts`）を直す（「一問一答の状態追加」の「質問を足すときのテスト」）
+
+条件の表の条件と水準（`dashboard/contract/conditions.ts` の `factors`）と起こりえない組み合わせ（`constraints`）を見直すのは、制度の境目になる新しい条件（年齢・収入の境目など）をほかの条件と組み合わせて確かめたいときと、次のときである。
+直したら `householdFlow.ts` の `answerFor` にその条件の答えを書く。
+
+| きっかけ | 見直すもの | 気づき方 |
+| --- | --- | --- |
+| 地域を限った制度が足された | `factors` の居住地の水準 | 自動では気づかない。答えを差し替えた世帯も条件の表の行と同じ居住地を使うため、その地域の流れは水準を足さないとできない |
+| 質問の流れが変わって、起こりえない組み合わせが変わった | `constraints` と `answerFor` | 条件の表の各行で水準と実際に聞かれた質問を比べるテスト（`contract.test.ts` の「条件の水準は、実際に聞かれた質問と合う」）が、行・条件・水準つきで失敗する |
+| 見積もりのモードが増えた | `factors` のモードの水準と、`constraints` | 自動では気づかない。そのモードにしかない質問があれば、着かない質問として失敗する |
+| 答えを 2 つ以上そろえないと着かない質問ができた | `factors`（その答えの組を表す水準）と `answerFor` | 着かない質問として、質問の名前つきで失敗する（下の段落） |
+
+質問を足すだけのとき（ほかの答えを 1 つ差し替えれば着くとき）と、制度の金額や計算式が変わったときは、見直さなくてよい。
+金額や計算式の正しさは、契約テストではなくバックエンドの YAML のテストが確かめる。
+
+足したら、リポジトリのルートで次を流し、`dashboard/contract/` にできたものをコミットする。
+
+```bash
+# 世帯の JSON・答えを差し替えた世帯の JSON・変数の名前の一覧を作り直す
+make contract-households
+# 作り直した結果がコミットしたものと同じかを確かめる
+make check-contract-households
+# 世帯の JSON を /calculate に送り、/spec の仕様に照らす
+make test-contract
+```
+
+新しい質問に、どの流れからも着かないとき（条件の表の行と、答えを 1 つ差し替えた流れのどれもその質問を聞かないとき）は、`make contract-households` と `make check-contract-households` が質問の名前つきで失敗する。
+その質問に着く条件（モード・世帯の型など）の水準を `factors` に足し、`answerFor` にその水準の答えを書く。
 
 #### 一問一答の状態追加
 
@@ -470,6 +507,7 @@ done
 - 質問を足すときのテスト
   - `dashboard/src/state/questionState.test.ts` には、行き先のテスト（名前が `<世帯員>: <質問>: 次の質問が「…」`、または世帯員の切り替えや結果へ移るもの）だけを書く。`skipUntil` 系のヘルパー関数に新しい質問のステップを足し、遷移先が変わったテストを直す
   - 答えた値の保存と、次へ進んでから戻る動きは、`dashboard/src/state/questionState.model.test.ts`（道すじのテスト）がすべての状態で確かめるため、質問ごとには書かない。新しい質問は、そのモードの `reachable` と、`tools/test_report/viewpoints.yaml` の道すじのテストの `bindings` に足す
+  - 契約テストの入力は作り直してコミットする（[質問を足したとき](#質問を足したとき)）
 - 設計
   - 各状態が各質問に対応
   - context中の状態と同じ名前のキーに、ユーザーがその質問へ回答した内容を保存

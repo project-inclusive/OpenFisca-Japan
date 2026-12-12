@@ -24,6 +24,9 @@ jobs:
       - name: Unittest
         run: npm run test
         working-directory: ./dashboard
+      # 契約テストの入力（条件の表・世帯の JSON・変数の名前の一覧）がコードと同じかを確かめる
+      - name: Check contract inputs are up to date
+        run: make check-contract-households
       - name: Install Playwright browsers
         run: npx playwright install --with-deps chromium firefox webkit
         working-directory: ./dashboard

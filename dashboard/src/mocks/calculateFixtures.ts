@@ -7,7 +7,8 @@ import bothResponse from './calculate/both.response.json';
 import noneRequest from './calculate/none.request.json';
 import noneResponse from './calculate/none.response.json';
 
-// Synthetic display fixtures, not recordings or assertions about eligibility.
+// Responses are recorded from the real /calculate (make calculate-mocks at the
+// repository root); they are fixtures, not assertions about eligibility.
 // Keep null output fields in requests so the API recalculates them on replay.
 export const calculationDate = '2026-01-15';
 export const calculateFixtures = {

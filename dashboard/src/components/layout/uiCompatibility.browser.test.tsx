@@ -131,10 +131,10 @@ describe.each([390, 820, 1440])('UI at %i CSS pixels', (width) => {
       await userEvent.keyboard('{Enter}');
       await expectExpanded(benefit.element(), 'true');
       const first = page.getByRole('button', {
-        name: '生活支援費 ~15 万円/月',
+        name: '生活支援費 ~20 万円/月',
       });
       const second = page.getByRole('button', {
-        name: '緊急小口資金 ~20 万円',
+        name: '緊急小口資金 ~10 万円',
       });
       first.element().focus();
       await userEvent.keyboard('{ArrowDown}');

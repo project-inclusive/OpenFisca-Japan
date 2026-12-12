@@ -6,8 +6,10 @@ import {
   answerAmount,
   answerChoice,
   expectCalculationInput,
+  expectCalculationResult,
   expectLoanResult,
   next,
+  respondToCalculation,
   startCalculation,
   waitForCalculation,
 } from './helpers';
@@ -24,10 +26,7 @@ test(
   },
   async ({ page }) => {
     // The response only feeds the result screen; disaster amounts are not asserted.
-    await page.route('**/calculate', async (route) => {
-      if (route.request().method() !== 'POST') return route.continue();
-      await route.fulfill({ json: loanResponse });
-    });
+    await respondToCalculation(page, loanResponse);
     await startCalculation(page, 'disaster');
     await answerAddress(page);
     await page.getByLabel('年齢', { exact: true }).fill('36');
@@ -71,7 +70,7 @@ test(
       災害で死亡した世帯員の人数: { [calculationDate]: 0 },
     });
 
-    await expectLoanResult(page);
+    await expectCalculationResult(page, () => expectLoanResult(page));
     await expect(
       page.getByText('地震被災者支援見積もり', { exact: true })
     ).toBeVisible();
