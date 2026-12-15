@@ -221,6 +221,26 @@ test('支援制度の金額（0円以外）がラウンドトリップで保持�
   expect(decoded.世帯一覧.世帯1.子一覧).toEqual(['子ども1']);
 });
 
+test('回答によって付く計算の依頼（住宅入居費）がラウンドトリップで保持される', () => {
+  const household = {
+    ...sampleHousehold,
+    世帯一覧: {
+      世帯1: {
+        ...sampleHousehold.世帯一覧.世帯1,
+        住宅入居費: { '2024-06-01': null },
+      },
+    },
+  };
+
+  const decoded = decodeShareData(encodeShareKey(household));
+  expect(decoded.世帯一覧.世帯1.住宅入居費).toEqual({ '2024-06-01': null });
+});
+
+test('回答によって付く計算の依頼がなければ、復元しても付かない', () => {
+  const decoded = decodeShareData(encodeShareKey(sampleHousehold));
+  expect(decoded.世帯一覧.世帯1).not.toHaveProperty('住宅入居費');
+});
+
 test('配偶者の属性がデコード時に復元される', () => {
   const household = {
     世帯員: {

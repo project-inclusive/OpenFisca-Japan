@@ -1003,17 +1003,26 @@ test('学生かどうか未回答の場合設定されていない', () => {
   expect(actual.世帯員.あなた).not.toHaveProperty('学生');
 });
 
-test('家を借りたいかどうかが設定されている', () => {
+test('家を借りたい場合、住宅入居費の計算を求める', () => {
   const context = defaultContext();
   context['家を借りたいですか？'].あなた[0].selection = true;
 
   const actual = toOpenFiscaHousehold({ context, currentDate });
 
   expect(actual.世帯一覧.世帯1).toHaveProperty('住宅入居費');
-  expect(actual.世帯一覧.世帯1.住宅入居費?.[currentDate]).toEqual(true);
+  expect(actual.世帯一覧.世帯1.住宅入居費?.[currentDate]).toBeNull();
 });
 
-test('家を借りたいかどうか未回答の場合設定されていない', () => {
+test('家を借りたくない場合、住宅入居費は設定されていない', () => {
+  const context = defaultContext();
+  context['家を借りたいですか？'].あなた[0].selection = false;
+
+  const actual = toOpenFiscaHousehold({ context, currentDate });
+
+  expect(actual.世帯一覧.世帯1).not.toHaveProperty('住宅入居費');
+});
+
+test('家を借りたいかどうか未回答の場合、住宅入居費は設定されていない', () => {
   const context = defaultContext();
 
   const actual = toOpenFiscaHousehold({ context, currentDate });
