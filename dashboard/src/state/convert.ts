@@ -1255,6 +1255,11 @@ export const toOpenFiscaHousehold = ({
         緊急小口資金: {
           [currentDate]: null,
         },
+        // Exclude Housing Entry Fees until checkbox is enabled
+        // Housing Entry Fees
+        // 住宅入居費: {
+        //   [currentDate]: null,
+        // },
         教育支援費: {
           [currentDate]: null,
         },
@@ -1355,10 +1360,10 @@ export const toOpenFiscaHousehold = ({
     };
   }
 
-  // 「家を借りたいですか？」の回答
-  if (context['家を借りたいですか？'].あなた[0].selection != null) {
+  // 「家を借りたいですか？」に「はい」と答えたときだけ、住宅入居費の計算を求める
+  if (context['家を借りたいですか？'].あなた[0].selection === true) {
     household.世帯一覧.世帯1.住宅入居費 = {
-      [currentDate]: context['家を借りたいですか？'].あなた[0].selection,
+      [currentDate]: null,
     };
   }
 
