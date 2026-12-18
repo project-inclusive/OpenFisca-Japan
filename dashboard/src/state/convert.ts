@@ -1255,6 +1255,11 @@ export const toOpenFiscaHousehold = ({
         緊急小口資金: {
           [currentDate]: null,
         },
+        // Exclude Housing Entry Fees until checkbox is enabled
+        // Housing Entry Fees
+        // 住宅入居費: {
+        //   [currentDate]: null,
+        // },
         教育支援費: {
           [currentDate]: null,
         },
