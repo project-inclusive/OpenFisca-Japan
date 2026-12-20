@@ -233,6 +233,22 @@ function isOmittablePeriodValue(value: unknown): boolean {
   return value === false || value === null || value === '';
 }
 
+const HOUSEHOLD_RESULT_VARIABLE_KEYS = new Set<string>(
+  HOUSEHOLD_RESULT_VARIABLE_PRESET
+);
+
+/**
+ * 回答によって付く結果取得用 Variable（値がすべて null）か。
+ * プリセットにないため展開時に復元できず、URL に null のまま残す。
+ */
+function isAnswerDependentResultField(key: string, value: unknown): boolean {
+  if (HOUSEHOLD_RESULT_VARIABLE_KEYS.has(key) || !isPlainObject(value)) {
+    return false;
+  }
+  const values = Object.values(value);
+  return values.length > 0 && values.every((v) => v === null);
+}
+
 function isOmittablePeriodField(value: unknown): boolean {
   if (!isPlainObject(value)) {
     return false;
@@ -562,6 +578,10 @@ export function stripSharePresets(payload: Record<string, any>): any[] {
         continue;
       }
       householdExtras[key] = value;
+      continue;
+    }
+    if (isAnswerDependentResultField(key, value)) {
+      householdExtras[key] = collapsePeriodValue(value, periodDate);
       continue;
     }
     if (isOmittablePeriodField(value)) {

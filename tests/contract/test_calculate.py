@@ -19,11 +19,7 @@ PATHS = {**{case["id"]: f"households/{case['id']}.json" for case in CASES},
 ROLES = ("親一覧", "子一覧", "祖父母一覧")
 # 世帯の JSON・応答が仕様に合わない、今わかっている変数（名前 → 理由）。その変数を送る組み合わせを strict の xfail にする。
 # 直ると失敗して知らせる。直したらここから消す。既知の組み合わせでも、ほかの場所が仕様に合わなければ失敗にする。
-KNOWN_SPEC = {
-    "住宅入居費":
-        "「家を借りたいですか？」の答え（true・false）を金額の変数の値として送り、計算されずにそのまま返るため、"
-        "送るもの・応答とも number でない",
-    }
+KNOWN_SPEC = {}
 
 
 class KnownSpecMismatch(AssertionError):
