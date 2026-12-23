@@ -1,7 +1,31 @@
 description: 国民年金保険料(月額)
 metadata:
-  reference: https://www.nenkin.go.jp/service/kokunen/hokenryo/hokenryo.html
+  reference: https://www.nenkin.go.jp/service/kokunen/hokenryo/hensen.html
   unit: currency-JPY
 values:
-  2015-01-01:
+  2014-04-01:
+    value: 15250
+  2015-04-01:
+    value: 15590
+  2016-04-01:
+    value: 16260
+  2017-04-01:
+    value: 16490
+  2018-04-01:
+    value: 16340
+  2019-04-01:
+    value: 16410
+  2020-04-01:
+    value: 16540
+  2021-04-01:
+    value: 16610
+  2022-04-01:
+    value: 16590
+  2023-04-01:
+    value: 16520
+  2024-04-01:
+    value: 16980
+  2025-04-01:
     value: 17510
+  2026-04-01:
+    value: 17920
