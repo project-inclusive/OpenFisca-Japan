@@ -1489,7 +1489,7 @@ items:
   - text: 障害児福祉手当も同じ控除を適用する。 https://www.fukushi.metro.tokyo.lg.jp/shinsho/teate/jidou.html 心身障害者手当も同じ控除になるか要調査
     line: 99
   - text: 同居特別障害者の場合も通常の特別障害者と同じ額に補正する必要がある？ 単純に記載を省略しているだけの可能性もあり (https://www.fukushi.metro.tokyo.lg.jp/shinsho/teate/toku_shou.html で国の制度を照会しているが同居特別障害者の記載はない)
-    line: 133
+    line: 132
   role: 計算項目
   institution: 重度心身障害者手当
   category: 東京都
