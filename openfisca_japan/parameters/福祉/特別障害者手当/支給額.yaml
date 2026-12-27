@@ -3,5 +3,13 @@ metadata:
   unit: currency-JPY
   reference: https://www.mhlw.go.jp/bunya/shougaihoken/jidou/tokubetsu.html
 values:
+  2026-04-01:
+    value: 30450
+    metadata:
+      reference: https://laws.e-gov.go.jp/law/350CO0000000207/20260401_508CO0000000055 # 第十条の二
+  2025-04-01:
+    value: 29590
+    metadata:
+      reference: https://laws.e-gov.go.jp/law/350CO0000000207/20250401_507CO0000000082 # 第十条の二
   2000-05-01:
     value: 28840
