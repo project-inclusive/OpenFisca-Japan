@@ -4,11 +4,11 @@ version = "2.2.0"
 description = "OpenFisca tax and benefit system for Japan"
 readme = "README.md"
 authors = [{ name = "proj-inclusive", email = "proj.inclusive@gmail.com" }]
-license = { text = "http://www.fsf.org/licensing/licenses/agpl-3.0.html" }
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
 keywords = ["benefit", "microsimulation", "social", "tax"]
 classifiers = [
     "Development Status :: 5 - Production/Stable",
-    "License :: OSI Approved :: GNU Affero General Public License v3",
     "Operating System :: POSIX",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3.9",
@@ -46,6 +46,8 @@ dev = [
     "jsonschema >= 4.0.0, < 5.0.0",
     "pylint >= 2.6.0, < 3.0.0",
     "pycodestyle >= 2.6.0, < 3.0.0",
+    # tests/contract と tools/test_report/test_report.py で直接 import している
+    "pytest >= 8.0.0, < 9.0.0",
     "python-dateutil > 2.8.1",
     "PyYAML == 6.0",
     "ruff == 0.1.9",
@@ -54,7 +56,8 @@ dev = [
 ]
 
 [build-system]
-requires = ["setuptools >= 61.0"]
+# 77.0.3: license の SPDX 表記と license-files（PEP 639）に対応したバージョン
+requires = ["setuptools >= 77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
