@@ -10,7 +10,7 @@
 ## バックエンド（制度の計算）
 
 - **何があるか**: `openfisca_japan/tests/` の YAML（`*.yaml`・`*.yml`）の OpenFisca のテスト。1 つのケースが `period`・`input`・`output` を持ち、`input` の世帯で計算した変数の値が `output` の値と一致するかを確かめる。`generated/` の 3 ファイルは、`tools/make_tests` が CSV から作ったものである。
-- **流し方と CI**: `make test`（`openfisca test --country-package openfisca_japan openfisca_japan/tests`）で `generated/` を含めて全部流れる。CI は `.github/workflows/test_backend.yml` で、push と pull request のたびに `build` ジョブの `make build` のあと、`test` ジョブで `make check-style`（flake8・ruff）・`make test`・`make test-contract`（契約テスト）・`make check-docs`（生成した制度ドキュメントとソースの差）の順に流れる。
+- **流し方と CI**: `make test`（`openfisca test --country-package openfisca_japan openfisca_japan/tests`）で `generated/` を含めて全部流れる。CI は `.github/workflows/test_backend.yml` で、push と pull request のたびに `build` ジョブの `uv build` のあと、`test` ジョブで `make check-style`（flake8・ruff）・`make test`・`make test-contract`（契約テスト）・`make check-docs`（生成した制度ドキュメントとソースの差）の順に流れる。
 
 どこまでか:
 

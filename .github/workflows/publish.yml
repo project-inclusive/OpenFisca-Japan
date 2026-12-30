@@ -29,8 +29,11 @@ jobs:
       - name: Set up Python
         run: uv python install # Matches test_backend.yml (.python-version)
 
+      - name: Check lock file is up to date
+        run: uv lock --check # Matches test_backend.yml
+
       - name: Build package
-        run: make build # Matches test_backend.yml
+        run: uv build # Matches test_backend.yml
 
       - name: Publish to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
