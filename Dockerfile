@@ -18,6 +18,12 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH=/opt/venv/bin:$PATH
 
 WORKDIR /app
+
+# 依存関係のみをインストールしたレイヤーを作ることで再ビルド時の時間を短縮する。
+# (ソースコードのみ修正した場合、依存関係インストールのレイヤーは再ビルド不要)
+COPY pyproject.toml uv.lock .python-version /app/
+RUN uv sync --locked --no-install-project
+
 COPY . /app
 
 # 開発用イメージなので editable install（make install）だけを行い、make build は実行しない。
