@@ -19,9 +19,9 @@ jobs:
       - name: Check lock file is up to date
         run: uv lock --check
       - name: Build package
-        run: make build
+        run: uv build # dist/ を作るだけでよいので、依存も入れる make build は使わない
       - name: Upload release
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: dist
           path: dist/
@@ -40,7 +40,7 @@ jobs:
       - name: Set up Python
         run: uv python install
       - name: Download release
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: dist
           path: dist/
