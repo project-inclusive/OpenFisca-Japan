@@ -53,7 +53,8 @@ EXPOSE 50000
 
 # 非 root の作業ユーザー user を作成（devcontainer.json の remoteUser=user に対応）。
 # post-create.sh で user のまま（sudo なしで）editable install し直せるよう、仮想環境の所有者にする。
-RUN useradd -m -s /bin/bash user && chown -R user:user /opt/venv
+# make uninstall（uv venv --clear）は /opt/venv をディレクトリごと作り直すため、親の /opt も user の所有にする。
+RUN useradd -m -s /bin/bash user && chown user:user /opt && chown -R user:user /opt/venv
 
 # Backspace キーは端末によって BS(^H) を送るものと DEL(^?) を送るものがある。
 # tty の erase 文字に依存せず両方効くよう、readline(bash 等)で双方を

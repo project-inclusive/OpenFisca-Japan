@@ -28,7 +28,8 @@ COPY . /app
 RUN make install
 
 # 非 root の user でも依存の追加（uv add / make install）ができるよう、仮想環境の所有者にする
-RUN useradd -m user && chown -R user:user /opt/venv
+# make uninstall（uv venv --clear）は /opt/venv をディレクトリごと作り直すため、親の /opt も user の所有にする
+RUN useradd -m user && chown user:user /opt && chown -R user:user /opt/venv
 USER user
 
 EXPOSE 50000
