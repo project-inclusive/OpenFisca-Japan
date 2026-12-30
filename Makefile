@@ -32,7 +32,8 @@ build:
 	@# `make build` allows us to be be sure tests are run against the packaged version
 	@# of OpenFisca-Japan, the same we put in the hands of users and reusers.
 	@# 依存は uv.lock どおりに入れ、OpenFisca-Japan 本体は dist/ に作った wheel そのものを入れる。
-	uv build
+	@# --clear: 古いバージョンの wheel が dist/ に残っていると、下の dist/*.whl が複数に当たって失敗するため先に消す。
+	uv build --clear
 	uv sync --locked --no-install-project
 	uv pip install --reinstall --no-deps dist/*.whl
 
