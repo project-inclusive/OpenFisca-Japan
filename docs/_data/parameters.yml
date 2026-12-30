@@ -788,14 +788,50 @@ items:
   source: openfisca_japan/parameters/社会保険料/厚生年金保険料率.yaml
 - name: 社会保険料.国民年金保険料
   description: 国民年金保険料(月額)
-  reference: https://www.nenkin.go.jp/service/kokunen/hokenryo/hokenryo.html
+  reference: https://www.nenkin.go.jp/service/kokunen/hokenryo/hensen.html
   unit: currency-JPY
   latest: &id060
-    date: '2015-01-01'
-    value: 17510
-    display: 17,510 円
+    date: '2026-04-01'
+    value: 17920
+    display: 17,920 円
   values:
   - *id060
+  - date: '2025-04-01'
+    value: 17510
+    display: 17,510 円
+  - date: '2024-04-01'
+    value: 16980
+    display: 16,980 円
+  - date: '2023-04-01'
+    value: 16520
+    display: 16,520 円
+  - date: '2022-04-01'
+    value: 16590
+    display: 16,590 円
+  - date: '2021-04-01'
+    value: 16610
+    display: 16,610 円
+  - date: '2020-04-01'
+    value: 16540
+    display: 16,540 円
+  - date: '2019-04-01'
+    value: 16410
+    display: 16,410 円
+  - date: '2018-04-01'
+    value: 16340
+    display: 16,340 円
+  - date: '2017-04-01'
+    value: 16490
+    display: 16,490 円
+  - date: '2016-04-01'
+    value: 16260
+    display: 16,260 円
+  - date: '2015-04-01'
+    value: 15590
+    display: 15,590 円
+  - date: '2014-04-01'
+    value: 15250
+    display: 15,250 円
   category: 社会保険料
   subcategory: 国民年金保険料
   source: openfisca_japan/parameters/社会保険料/国民年金保険料.yaml
