@@ -1842,11 +1842,20 @@ items:
   reference: https://www.city.shibuya.tokyo.jp/kodomo/teate/teate/jido_f.html
   unit: currency-JPY
   latest: &id126
-    date: '2023-04-01'
-    value: 53700
-    display: 53,700 円
+    date: '2026-04-01'
+    value: 58450
+    display: 58,450 円
   values:
   - *id126
+  - date: '2025-04-01'
+    value: 56800
+    display: 56,800 円
+  - date: '2024-04-01'
+    value: 55350
+    display: 55,350 円
+  - date: '2023-04-01'
+    value: 53700
+    display: 53,700 円
   - date: '2022-04-01'
     value: 52400
     display: 52,400 円
@@ -1858,11 +1867,20 @@ items:
   reference: https://www.city.shibuya.tokyo.jp/kodomo/teate/teate/jido_f.html
   unit: currency-JPY
   latest: &id127
-    date: '2023-04-01'
-    value: 35760
-    display: 35,760 円
+    date: '2026-04-01'
+    value: 38930
+    display: 38,930 円
   values:
   - *id127
+  - date: '2025-04-01'
+    value: 37830
+    display: 37,830 円
+  - date: '2024-04-01'
+    value: 36860
+    display: 36,860 円
+  - date: '2023-04-01'
+    value: 35760
+    display: 35,760 円
   - date: '2022-04-01'
     value: 34900
     display: 34,900 円
