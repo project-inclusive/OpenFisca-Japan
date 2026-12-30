@@ -35,8 +35,14 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     VIRTUAL_ENV=/opt/venv \
     PATH=/opt/venv/bin:$PATH
 
-# リポジトリを /app にコピーしてバックエンドをセットアップ
 WORKDIR /app
+
+# 依存関係のみをインストールしたレイヤーを作ることで再ビルド時の時間を短縮する。
+# (ソースコードのみ修正した場合、依存関係インストールのレイヤーは再ビルド不要)
+COPY pyproject.toml uv.lock .python-version /app/
+RUN uv sync --locked --no-install-project
+
+# リポジトリを /app にコピーしてバックエンドをセットアップ
 COPY . /app
 
 # 依存インストール（テストが動く状態にする）。
