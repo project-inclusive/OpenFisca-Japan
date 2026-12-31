@@ -87,7 +87,8 @@
         // flake8/autopep8 の設定は setup.cfg を正とする。旧来の
         // python.linting.* / python.formatting.* は Python 拡張から削除済みのため、
         // ここでは重複して定義しない。
-        "python.defaultInterpreterPath": "/usr/local/bin/python"
+        // uv で作った仮想環境（.devcontainer/Dockerfile の UV_PROJECT_ENVIRONMENT）
+        "python.defaultInterpreterPath": "/opt/venv/bin/python"
       },
       // 自動インストールする VS Code 拡張（日本語パック / Python / Docker / 各種 AI 支援 等）
       "extensions": [

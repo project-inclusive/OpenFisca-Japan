@@ -3,6 +3,18 @@ metadata:
   reference: https://www.city.shibuya.tokyo.jp/kodomo/teate/teate/jido_f.html
   unit: currency-JPY
 values:
+  2026-04-01:
+    value: 58450
+    metadata:
+      reference: https://laws.e-gov.go.jp/law/350CO0000000207/20260401_508CO0000000055 # 第五条の二
+  2025-04-01:
+    value: 56800
+    metadata:
+      reference: https://laws.e-gov.go.jp/law/350CO0000000207/20250401_507CO0000000082 # 第五条の二
+  2024-04-01:
+    value: 55350
+    metadata:
+      reference: https://laws.e-gov.go.jp/law/350CO0000000207/20240401_506CO0000000119 # 第五条の二
   2023-04-01:
     value: 53700
     metadata:
