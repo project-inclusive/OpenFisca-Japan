@@ -167,7 +167,7 @@ def check_shape(config, schema=None):
     try:
         from jsonschema import Draft7Validator
     except ImportError:
-        raise SystemExit("jsonschema is needed to check viewpoints.yaml; run `make install` (pip install -e '.[dev]').") from None
+        raise SystemExit("jsonschema is needed to check viewpoints.yaml; run `make install` (uv sync --locked).") from None
     schema = load_schema() if schema is None else schema
     lines = [line for error in Draft7Validator(schema).iter_errors(config) for line in shape_lines(error)]
     if lines:
