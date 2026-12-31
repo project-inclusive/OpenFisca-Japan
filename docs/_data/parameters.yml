@@ -1220,11 +1220,17 @@ items:
   reference: https://www.mhlw.go.jp/bunya/shougaihoken/jidou/tokubetsu.html
   unit: currency-JPY
   latest: &id088
-    date: '2000-05-01'
-    value: 28840
-    display: 28,840 円
+    date: '2026-04-01'
+    value: 30450
+    display: 30,450 円
   values:
   - *id088
+  - date: '2025-04-01'
+    value: 29590
+    display: 29,590 円
+  - date: '2000-05-01'
+    value: 28840
+    display: 28,840 円
   category: 福祉
   subcategory: 特別障害者手当/支給額
   source: openfisca_japan/parameters/福祉/特別障害者手当/支給額.yaml
@@ -1951,11 +1957,20 @@ items:
   reference: https://www.mhlw.go.jp/bunya/shougaihoken/jidou/hukushi.html
   unit: currency-JPY
   latest: &id131
-    date: '2023-04-01'
-    value: 15220
-    display: 15,220 円
+    date: '2026-04-01'
+    value: 16560
+    display: 16,560 円
   values:
   - *id131
+  - date: '2025-04-01'
+    value: 16100
+    display: 16,100 円
+  - date: '2024-04-01'
+    value: 15690
+    display: 15,690 円
+  - date: '2023-04-01'
+    value: 15220
+    display: 15,220 円
   category: 福祉
   subcategory: 育児/障害児福祉手当/金額
   source: openfisca_japan/parameters/福祉/育児/障害児福祉手当/金額.yaml
