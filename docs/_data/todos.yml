@@ -43,7 +43,7 @@ items:
   category: 東京都
   subcategory: 福祉/重度心身障害者手当
   source: openfisca_japan/variables/東京都/福祉/重度心身障害者手当.py
-  line: 133
+  line: 132
 - text: 他制度でより細かい分類が必要になったら追加
   variable: null
   label: null
